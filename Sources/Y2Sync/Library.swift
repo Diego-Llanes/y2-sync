@@ -25,6 +25,16 @@ final class Track: Identifiable {
     var remote: Remote?
     /// Changes just written to the Y2 (the sparse mirror is not rewritten).
     var savedRemote: [Field: String] = [:]
+    /// The same song shows up twice in its album.
+    var repeated = false
+    /// Edit made by hand; saved like any applied fix.
+    static let byHand = "Your edit"
+    func edit(_ f: Field, _ v: String) {
+        let v = v.trimmingCharacters(in: .whitespaces)
+        guard v != value(f) else { return }
+        fixes.removeAll { $0.field == f }
+        if v != tags.joined(f) { fixes.append(Fix(field: f, old: tags.joined(f), new: v, reason: Track.byHand, applied: true)) }
+    }
 
     init(url: URL, size: Int64, tags: TagSet) { self.url = url; self.size = size; self.tags = tags }
 
@@ -40,7 +50,7 @@ final class Track: Identifiable {
     }
 }
 
-enum DeviceMatch: Equatable { case none, same(String), maybe(String) }
+enum DeviceMatch: Equatable { case none, same(String, missing: Int), maybe(String) }
 
 @Observable
 final class Album: Identifiable {
@@ -56,6 +66,13 @@ final class Album: Identifiable {
     var remoteFolder: String? { tracks.first?.remote.map { ($0.path as NSString).deletingLastPathComponent } }
     var deviceMatch: DeviceMatch = .none
     var thumbnail: NSImage?
+    /// Other albums on the Y2 that hold the same songs.
+    var copies: [Album.ID] = []
+    var allOnDevice: Bool { if case .same(_, 0) = deviceMatch { true } else { false } }
+    /// Where a sync puts it: the folder it is already in, or a new one.
+    var targetFolder: String { if case .same(let f, _) = deviceMatch { f } else { destinationFolder } }
+    /// "FLAC" or "FLAC, MP3"
+    var formats: String { Set(tracks.map { $0.url.pathExtension.uppercased() }).sorted().joined(separator: ", ") }
 
     init(folder: URL, tracks: [Track]) { self.folder = folder; self.tracks = tracks }
 
@@ -111,7 +128,7 @@ func fileSize(_ u: URL) -> Int64? { (try? u.resourceValues(forKeys: [.fileSizeKe
 /// FAT and MTP safe name.
 func sanitize(_ s: String) -> String {
     let bad = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
-    var out = String(s.unicodeScalars.map { bad.contains($0) ? "_" : Character($0) })
+    var out = String(s.precomposedStringWithCanonicalMapping.unicodeScalars.map { bad.contains($0) ? "_" : Character($0) })
     out = out.trimmingCharacters(in: .whitespaces)
     while out.hasSuffix(".") { out.removeLast() }
     return out.isEmpty ? "Unknown" : String(out.prefix(120))
@@ -309,5 +326,32 @@ enum Rules {
         var best = xs[0], bestN = 0
         for (k, n) in counts where n > bestN || (n == bestN && k < best) { best = k; bestN = n }
         return best
+    }
+}
+
+// MARK: - Duplicates
+
+enum Dupes {
+    static func find(_ albums: [Album]) {
+        var keys: [Album.ID: Set<String>] = [:]
+        for a in albums {
+            a.copies = []
+            var seen: [String: Track] = [:]
+            for t in a.tracks {
+                t.repeated = false
+                let k = plain(t.value(.title).isEmpty ? t.fileName : t.value(.title)) + "|" + plain(Rules.splitArtists(t.value(.artist)).first ?? "")
+                if let other = seen[k] { t.repeated = true; other.repeated = true } else { seen[k] = t }
+            }
+            keys[a.id] = Set(seen.keys)
+        }
+        for (i, a) in albums.enumerated() {
+            for b in albums[(i + 1)...] {
+                let x = keys[a.id]!, y = keys[b.id]!
+                let small = min(x.count, y.count), both = x.intersection(y).count
+                let sameTitle = plain(a.title) == plain(b.title)
+                guard both > 0, sameTitle ? both * 2 >= small : small >= 3 && Double(both) >= 0.6 * Double(small) else { continue }
+                a.copies.append(b.id); b.copies.append(a.id)
+            }
+        }
     }
 }

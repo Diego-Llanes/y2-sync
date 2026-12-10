@@ -3,7 +3,7 @@ import AppKit
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var model = AppModel()
+    @State private var model = AppModel.shared
     @State private var showSync = false
     @State private var dropHover = false
 
@@ -21,12 +21,13 @@ struct ContentView: View {
                                 ProgressView(value: Double(model.scanned), total: Double(max(model.scanTotal, 1)))
                                     .frame(width: 320)
                                 Text(model.scanTotal == 0 ? "Listing files on the Y2…" : "Reading tags on the Y2… \(model.scanned) of \(model.scanTotal)")
-                                Text("Only the tag part of each song is read, so this is quick.").font(.caption).foregroundStyle(.secondary)
+                                Text("Slow only the first time. After that, only new songs are read.").font(.caption).foregroundStyle(.secondary)
                             }
                         } else {
                             ProgressView("Reading tags… \(model.scanned) tracks").controlSize(.large)
                         }
                     }
+                    else if model.look == .songs { SongTable(model: model) }
                     else { AlbumGrid(model: model) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,17 +39,26 @@ struct ContentView: View {
                 }
                 if let a = model.albums.first(where: { $0.id == model.selection }) {
                     Divider()
-                    AlbumDetail(album: a, close: { model.selection = nil }, onSave: { model.askSave([a]) })
+                    AlbumDetail(model: model, album: a, close: { model.selection = nil }, onSave: { model.askSave([a]) })
                         .frame(width: 440)
                         .background(.background)
                         .id(a.id)
                 }
             }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if model.job.running && !showSync { JobBar(job: model.job) }
+            }
+            .searchable(text: $model.search, prompt: "Find a song, album or artist")
             .toolbar {
-                ToolbarItem { Button { model.choose() } label: { Label("Choose Folder", systemImage: "folder") } }
+                ToolbarItem {
+                    Picker("View", selection: $model.look) {
+                        ForEach(AppModel.Look.allCases, id: \.self) { Text($0.rawValue) }
+                    }.pickerStyle(.segmented).disabled(model.albums.isEmpty)
+                }
+                ToolbarItem { Button { model.choose() } label: { Label("Choose Folder", systemImage: "folder") }.disabled(!model.idle) }
                 ToolbarItem {
                     Picker("Show", selection: $model.filter) {
-                        ForEach(AppModel.Filter.allCases, id: \.self) { Text($0.rawValue) }
+                        ForEach(model.filters, id: \.self) { Text($0.rawValue) }
                     }.pickerStyle(.segmented).disabled(model.albums.isEmpty)
                 }
             }
@@ -63,7 +73,11 @@ struct ContentView: View {
             let before = Dictionary(uniqueKeysWithValues: model.albums.map { ($0.id, $0.deviceMatch) })
             model.device.match(model.albums)
             // Newly found on the player: untick so it is not sent twice.
-            for a in model.albums where a.deviceMatch != before[a.id] { if case .same = a.deviceMatch { a.include = false } }
+            for a in model.albums where a.deviceMatch != before[a.id] && a.allOnDevice { a.include = false }
+        }
+        .onChange(of: model.device.state) {
+            // Plugged in with nothing open: show what is on it.
+            if model.device.state == .ready, model.root == nil, !CommandLine.arguments.contains("--open") { model.openDevice() }
         }
         .sheet(isPresented: $showSync) { SyncSheet(model: model) }
         .alert("Save fixes to your files?", isPresented: Binding(get: { !model.confirmSave.isEmpty }, set: { if !$0 { model.confirmSave = [] } })) {
@@ -74,6 +88,13 @@ struct ContentView: View {
             let art = model.confirmSave.filter { $0.droppedArt != nil }.count
             Text(model.saveMessage(files: files, art: art))
         }
+        .alert("Delete \(model.confirmDelete.count == 1 ? "this song" : "\(model.confirmDelete.count) songs") from the Y2?", isPresented: Binding(get: { !model.confirmDelete.isEmpty }, set: { if !$0 { model.confirmDelete = [] } })) {
+            Button("Delete", role: .destructive) { model.doDelete() }
+            Button("Cancel", role: .cancel) { model.confirmDelete = [] }
+        } message: { Text(deleteMessage) }
+        .alert("Some songs were not deleted", isPresented: Binding(get: { model.deleteReport != nil }, set: { if !$0 { model.deleteReport = nil } })) {
+            Button("OK", role: .cancel) { model.deleteReport = nil }
+        } message: { Text(model.deleteReport ?? "") }
         .alert(model.saveReport.map { $0.failed.isEmpty ? "Saved" : $0.saved == 0 ? "Nothing was saved" : "Some songs were not saved" } ?? "", isPresented: Binding(get: { model.saveReport != nil }, set: { if !$0 { model.saveReport = nil } })) {
             if let dir = model.saveReport?.backupDir {
                 Button("Show Backups") { NSWorkspace.shared.activateFileViewerSelecting([dir]); model.saveReport = nil }
@@ -84,6 +105,16 @@ struct ContentView: View {
                 Text("\(r.saved) files fixed\(r.art > 0 ? ", \(r.art) covers added" : "").\(r.failed.isEmpty ? "" : "\n\nNot changed (\(r.failed.count)):\n" + r.failed.prefix(8).joined(separator: "\n") + (r.failed.count > 8 ? "\n…and \(r.failed.count - 8) more" : ""))\(r.backupDir != nil ? "\n\nOriginals are backed up in Y2Sync/backups." : "")")
             }
         }
+    }
+}
+
+extension ContentView {
+    var deleteMessage: String {
+        let list = model.confirmDelete
+        let names = list.prefix(5).map { "• " + ($0.remote?.path ?? $0.fileName) }.joined(separator: "\n")
+        return names + (list.count > 5 ? "\n…and \(list.count - 5) more" : "")
+            + "\n\nFrees \(fmt(list.reduce(0) { $0 + Int64($1.remote?.size ?? 0) })). A folder left with no songs is removed with its covers and lyrics."
+            + "\n\nThis can't be undone, and nothing is kept on this Mac."
     }
 }
 
@@ -115,15 +146,13 @@ struct Sidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             DeviceCard(device: model.device)
-            if model.device.state == .ready && model.source == .folder && !model.scanning {
+            VStack(spacing: 6) {
                 Button { model.openDevice() } label: {
-                    Label("Fix tags on the Y2", systemImage: "wand.and.stars").frame(maxWidth: .infinity)
-                }
-            }
-            if model.source == .device && !model.scanning {
-                Button { model.source = .folder; model.root = nil; model.albums = []; model.selection = nil } label: {
-                    Label("Back to a music folder", systemImage: "chevron.left").frame(maxWidth: .infinity)
-                }
+                    Label("Music on the Y2", systemImage: "ipod").frame(maxWidth: .infinity)
+                }.disabled(model.device.state != .ready || !model.idle)
+                Button { model.choose() } label: {
+                    Label("Add music from this Mac…", systemImage: "plus").frame(maxWidth: .infinity)
+                }.disabled(!model.idle)
             }
             if !model.albums.isEmpty {
                 VStack(alignment: .leading, spacing: 6) {
@@ -136,8 +165,11 @@ struct Sidebar: View {
                     stat("Fixes to review", "\(model.albums.reduce(0) { $0 + $1.pendingCount })")
                     stat("Fixes applied", "\(model.albums.reduce(0) { $0 + $1.appliedCount })")
                     stat("Missing art", "\(model.albums.filter { !$0.hasArt }.count)")
+                    if model.source == .device {
+                        stat("With duplicates", "\(model.albums.filter { !$0.copies.isEmpty || $0.tracks.contains(where: \.repeated) }.count)")
+                    }
                     if model.source == .folder {
-                        stat("On Y2", "\(model.albums.filter { if case .same = $0.deviceMatch { true } else { false } }.count)")
+                        stat("On Y2", "\(model.albums.filter(\.allOnDevice).count)")
                         stat("Maybe on Y2", "\(model.albums.filter { if case .maybe = $0.deviceMatch { true } else { false } }.count)")
                     }
                 }
@@ -149,11 +181,8 @@ struct Sidebar: View {
                 if !model.unsaved.isEmpty {
                     Button { model.askSave(model.unsaved) } label: {
                         Label(model.source == .device ? "Save applied fixes to Y2" : "Save applied fixes to files", systemImage: "square.and.arrow.down").frame(maxWidth: .infinity)
-                    }
+                    }.disabled(!model.idle)
                     Toggle("Keep backups of changed files", isOn: $keepBackups).font(.caption)
-                }
-                if let f = model.saving {
-                    HStack { ProgressView().controlSize(.small); Text("Saving \(f)").font(.caption).lineLimit(1) }
                 }
                 if model.source == .folder {
                     HStack {
@@ -173,7 +202,7 @@ struct Sidebar: View {
                     Label("Sync to Y2", systemImage: "arrow.down.to.line.circle.fill").frame(maxWidth: .infinity)
                 }
                 .controlSize(.large).buttonStyle(.borderedProminent)
-                .disabled(model.device.state != .ready || model.chosen.isEmpty || model.chosenBytes > model.device.freeBytes)
+                .disabled(!model.idle || model.device.state != .ready || model.chosen.isEmpty || model.chosenBytes > model.device.freeBytes)
             }
             }
         }
@@ -232,6 +261,11 @@ struct AlbumGrid: View {
                 ForEach(model.shown) { a in
                     AlbumCard(album: a, selected: model.selection == a.id)
                         .onTapGesture { model.selection = a.id }
+                        .contextMenu {
+                            if a.remoteFolder != nil {
+                                Button("Delete from the Y2…", role: .destructive) { model.confirmDelete = a.tracks }.disabled(!model.idle)
+                            }
+                        }
                 }
             }
             .padding(20)
@@ -264,14 +298,17 @@ struct AlbumCard: View {
                 if album.pendingCount > 0 { Badge(text: "\(album.pendingCount) to review", color: .orange) }
                 else if album.appliedCount > 0 { Badge(text: "fixed", color: .green) }
                 if !album.hasArt { Badge(text: "no art", color: .red) }
+                if !album.copies.isEmpty { Badge(text: "\(album.copies.count + 1) copies", color: .purple) }
+                else if album.tracks.contains(where: \.repeated) { Badge(text: "song twice", color: .purple) }
                 switch album.deviceMatch {
-                case .same: Badge(text: "on Y2", color: .green)
+                case .same(_, 0): Badge(text: "on Y2", color: .green)
+                case .same: Badge(text: "partly on Y2", color: .teal)
                 case .maybe: Badge(text: "maybe on Y2", color: .teal)
                 case .none: EmptyView()
                 }
             }
         }
-        .opacity(album.include ? 1 : 0.55)
+        .opacity(album.include || album.remoteFolder != nil ? 1 : 0.55)
         .contentShape(Rectangle())
     }
 }
@@ -301,10 +338,12 @@ struct ArtView: View {
 // MARK: - Detail
 
 struct AlbumDetail: View {
+    let model: AppModel
     @Bindable var album: Album
     var close: () -> Void = {}
     var onSave: () -> Void = {}
     @State private var artHover = false
+    @State private var editing = false
 
     var body: some View {
         ScrollView {
@@ -342,6 +381,15 @@ struct AlbumDetail: View {
                     deviceNote
                 }
 
+                HStack {
+                    Button { editing = true } label: { Label("Edit info", systemImage: "pencil") }
+                    if album.remoteFolder != nil {
+                        Button(role: .destructive) { model.confirmDelete = album.tracks } label: { Label("Delete from Y2…", systemImage: "trash") }
+                    }
+                }.disabled(!model.idle)
+
+                if !album.copies.isEmpty { copiesBox }
+
                 ForEach(album.warnings, id: \.self) { w in
                     Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange).font(.callout)
                 }
@@ -349,15 +397,46 @@ struct AlbumDetail: View {
                 if album.pendingCount + album.appliedCount > 0 { fixList }
 
                 Text("Tracks").font(.headline)
-                ForEach(album.tracks) { t in TrackRow(track: t) }
+                ForEach(album.tracks) { t in
+                    TrackRow(track: t).contextMenu {
+                        Button("Edit info…") { editing = true }.disabled(!model.idle)
+                        if t.remote != nil {
+                            Button("Delete from the Y2…", role: .destructive) { model.confirmDelete = [t] }.disabled(!model.idle)
+                        }
+                    }
+                }
             }
             .padding()
         }
+        .sheet(isPresented: $editing) { EditSheet(model: model, album: album) }
+    }
+
+    /// This album beside its other copies, so one can be picked to go.
+    var copiesBox: some View {
+        let others = model.albums.filter { album.copies.contains($0.id) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Label("The Y2 has \(others.count + 1) copies of these songs", systemImage: "square.on.square").font(.headline).foregroundStyle(.purple)
+            ForEach([album] + others) { a in
+                HStack {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(a.id == album.id ? "\(a.title) (this one)" : a.title).font(.callout.weight(.medium)).lineLimit(1)
+                        Text("\(a.formats) · \(a.tracks.count) songs · \(fmt(a.tracks.reduce(0) { $0 + Int64($1.remote?.size ?? 0) }))").font(.caption).foregroundStyle(.secondary)
+                        Text(a.remoteFolder ?? "").font(.caption2.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    if a.id != album.id { Button("Show") { model.selection = a.id }.controlSize(.small) }
+                    Button("Delete…", role: .destructive) { model.confirmDelete = a.tracks }.controlSize(.small).disabled(!model.idle)
+                }
+            }
+            Text("Keep one. FLAC sounds best but takes more room. Check the song counts first.").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 10).fill(.purple.opacity(0.08)))
     }
 
     @ViewBuilder var deviceNote: some View {
         switch album.deviceMatch {
-        case .same(let f): Label("Already on the Y2 in “\(f)”. Only missing files will be sent.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
+        case .same(let f, let n): Label(n == 0 ? "Already on the Y2 in “\(f)”." : "Partly on the Y2 in “\(f)”. Only the \(n) missing songs will be sent.", systemImage: "checkmark.circle").font(.caption).foregroundStyle(.green)
         case .maybe(let f): Label("Might already be on the Y2 as “\(f)”.", systemImage: "questionmark.circle").font(.caption).foregroundStyle(.teal)
         case .none: EmptyView()
         }
@@ -468,6 +547,7 @@ struct TrackRow: View {
                 Text(track.value(.artist).replacingOccurrences(of: ";", with: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            if track.repeated { Badge(text: "twice", color: .purple) }
             if !track.fixes.filter(\.applied).isEmpty { Image(systemName: "checkmark.seal.fill").foregroundStyle(.green).font(.caption) }
             if !track.tags.hasEmbeddedArt { Image(systemName: "photo.badge.exclamationmark").foregroundStyle(.tertiary).font(.caption).help("No embedded cover") }
             Text(duration).font(.caption).foregroundStyle(.secondary).monospacedDigit()
@@ -500,9 +580,8 @@ struct SyncSheet: View {
                     Toggle("Read every file back to check it (slower, safer)", isOn: Bindable(s).verify)
                 }
             } else {
-                ProgressView(value: s.fraction) { Text(s.current).lineLimit(1).font(.caption) }
-                Text("\(fmt(s.bytesDone)) of \(fmt(s.bytesTotal)) · \(s.sent) sent · \(s.skipped) skipped · \(s.failed) failed")
-                    .font(.caption).foregroundStyle(.secondary)
+                if s.running { JobBar(job: s.job, canStop: false) }
+                Text("\(s.sent) sent · \(s.skipped) already there · \(s.failed) failed").font(.caption).foregroundStyle(.secondary)
             }
             ScrollViewReader { proxy in
                 List(s.log) { l in
@@ -519,7 +598,7 @@ struct SyncSheet: View {
                 if s.running {
                     Text("Keep the Y2 plugged in.").font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Stop after this file") { s.cancelRequested = true }.disabled(s.cancelRequested)
+                    Button("Stop after this file") { s.job.cancel() }.disabled(s.job.cancelRequested)
                 } else {
                     Spacer()
                     Button(s.finished ? "Close" : "Cancel") { s.finished = false; dismiss() }.keyboardShortcut(.cancelAction)

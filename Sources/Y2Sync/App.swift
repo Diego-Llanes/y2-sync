@@ -17,12 +17,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DeviceLibrary.sweep()
         NSApp.activate(ignoringOtherApps: true)
     }
-    func applicationWillTerminate(_ n: Notification) { try? FileManager.default.removeItem(at: DeviceLibrary.cache) }
+    func applicationWillTerminate(_ n: Notification) { DeviceLibrary.cleanUp() }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard AppModel.shared.job.running else { return .terminateNow }
+        let a = NSAlert()
+        a.messageText = "Still working on your Y2"
+        a.informativeText = "\(AppModel.shared.job.title). Best to let it finish or press Stop first."
+        a.addButton(withTitle: "Keep going"); a.addButton(withTitle: "Quit anyway")
+        return a.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ s: NSApplication) -> Bool { true }
 }
 
 @Observable
 final class AppModel {
+    static let shared = AppModel()
     var root: URL?
     enum Source { case folder, device }
     var source = Source.folder
@@ -33,17 +42,31 @@ final class AppModel {
     var selection: Album.ID?
     var filter = Filter.all
     let device = Device()
-    let syncer = Syncer()
+    let job: Job
+    let syncer: Syncer
+    init() { let j = Job(); job = j; syncer = Syncer(job: j) }
+    var search = ""
+    enum Look: String, CaseIterable { case albums = "Albums", songs = "Songs" }
+    var look = Look.albums
+    /// No long job and no scan: buttons that touch files are allowed.
+    var idle: Bool { !job.running && !scanning }
 
-    enum Filter: String, CaseIterable { case all = "All", fixes = "To review", art = "No art", new = "Not on Y2" }
+    enum Filter: String, CaseIterable { case all = "All", fixes = "To review", art = "No art", new = "Not on Y2", dupes = "Duplicates" }
+    /// The filters that make sense for what is open.
+    var filters: [Filter] { source == .device ? [.all, .fixes, .art, .dupes] : [.all, .fixes, .art, .new] }
 
     var shown: [Album] {
-        switch filter {
+        let list: [Album] = switch filter {
         case .all: albums
         case .fixes: albums.filter { $0.pendingCount > 0 }
         case .art: albums.filter { !$0.hasArt }
-        case .new: albums.filter { $0.deviceMatch == .none }
+        case .new: albums.filter { if case .same = $0.deviceMatch { !$0.allOnDevice } else { true } }
+        case .dupes: albums.filter { !$0.copies.isEmpty || $0.tracks.contains(where: \.repeated) }
+                .sorted { plain($0.title) < plain($1.title) } // copies side by side
         }
+        let q = plain(search)
+        guard !q.isEmpty else { return list }
+        return list.filter { a in plain(a.title + a.artist).contains(q) || a.tracks.contains { plain($0.value(.title) + $0.value(.artist)).contains(q) } }
     }
     var chosen: [Album] { albums.filter(\.include) }
     var chosenBytes: Int64 { chosen.reduce(0) { $0 + $1.size } }
@@ -56,14 +79,13 @@ final class AppModel {
             DispatchQueue.main.async {
                 self.albums = found
                 self.device.match(found)
-                for a in found { if case .same = a.deviceMatch { a.include = false } }
+                for a in found where a.allOnDevice { a.include = false }
                 self.scanning = false
             }
         }
     }
 
     // MARK: Save fixes to the user's files
-    var saving: String?            // current file while saving
     var confirmSave: [Album] = []  // albums waiting for the user's OK
     var saveReport: Saver.Report?
 
@@ -83,57 +105,83 @@ final class AppModel {
 
     func doSave() {
         let list = confirmSave; confirmSave = []
-        guard let root, !list.isEmpty else { return }
-        saving = ""
+        save(list)
+    }
+
+    func save(_ list: [Album]) {
+        guard let root, !list.isEmpty, idle else { return }
         let onDevice = source == .device
-        (onDevice ? device.queue : DispatchQueue.global(qos: .userInitiated)).async {
+        let todo = list.flatMap(\.tracks).filter { !$0.enabledChanges.isEmpty }
+        let bytes = todo.reduce(Int64(0)) { $0 + (onDevice ? Int64($1.remote?.size ?? 0) * 3 : $1.size) }
+        job.begin(onDevice ? "Saving to the Y2" : "Saving to your files", bytes: bytes, items: todo.count)
+        (onDevice ? device.queue : DispatchQueue.global(qos: .userInitiated)).async { [self] in
             var r: Saver.Report
             if onDevice {
-                Device.freeFromPTPCamera()
                 var info = y2_info()
-                if y2_open(&info) == Y2_OK {
-                    r = DeviceLibrary.save(albums: list) { f in DispatchQueue.main.async { self.saving = f } }
+                if Link.open(&info) == Y2_OK {
+                    r = DeviceLibrary.save(albums: list, job: job)
                     y2_close()
                 } else {
-                    r = Saver.Report(); r.failed = ["Could not open the player: " + String(cString: y2_last_error())]
+                    r = Saver.Report(); r.failed = ["Could not open the player: " + Link.error]
                 }
             } else {
-                r = Saver.save(albums: list, root: root) { f in DispatchQueue.main.async { self.saving = f } }
+                r = Saver.save(albums: list, root: root, job: job)
             }
             DispatchQueue.main.async {
                 for a in list { a.reloadFromDisk() }
-                self.saving = nil
-                if onDevice { self.device.connect() }
+                if onDevice { Dupes.find(self.albums); self.device.connect() }
+                self.job.finish()
                 self.saveReport = r
             }
         }
     }
 
-    /// Reads the tags of everything on the Y2 so they can be fixed there.
+    // MARK: Delete from the Y2
+    var confirmDelete: [Track] = []  // songs waiting for the user's OK
+    var deleteReport: String?
+
+    func doDelete() {
+        let list = confirmDelete.compactMap(\.remote); confirmDelete = []
+        guard !list.isEmpty, idle else { return }
+        job.begin("Deleting from the Y2", bytes: Int64(list.count), items: list.count, showSpeed: false)
+        device.queue.async { [self] in
+            var gone = Set<String>(), failed: [String] = []
+            var info = y2_info()
+            if Link.open(&info) == Y2_OK {
+                (gone, failed) = DeviceLibrary.delete(list, job: job)
+                y2_close()
+            } else { failed = ["Could not open the player: " + Link.error] }
+            DispatchQueue.main.async {
+                for a in self.albums { a.tracks.removeAll { $0.remote.map { gone.contains($0.path) } ?? false } }
+                self.albums.removeAll { $0.tracks.isEmpty }
+                if !self.albums.contains(where: { $0.id == self.selection }) { self.selection = nil }
+                Dupes.find(self.albums)
+                self.job.finish()
+                self.device.connect()
+                if !failed.isEmpty { self.deleteReport = "\(gone.count) deleted. Not deleted (\(failed.count)):\n" + failed.prefix(8).joined(separator: "\n") }
+            }
+        }
+    }
+
+    /// Reads the tags of everything on the Y2.
     func openDevice() {
-        guard device.state == .ready, !scanning else { return }
+        guard device.state == .ready, idle else { return }
         source = .device; root = DeviceLibrary.mirror; albums = []; selection = nil
         scanning = true; scanned = 0; scanTotal = 0; filter = .all
         device.queue.async {
-            Device.freeFromPTPCamera()
-            var info = y2_info()
-            guard y2_open(&info) == Y2_OK else {
-                let m = String(cString: y2_last_error())
+            func stop(_ m: String) {
+                y2_close()
                 DispatchQueue.main.async { self.scanning = false; self.root = nil; self.source = .folder; self.device.state = .error(m) }
-                return
             }
-            let map = DeviceLibrary.build { i, n in DispatchQueue.main.async { self.scanned = i; self.scanTotal = n } }
+            var info = y2_info()
+            guard Link.open(&info) == Y2_OK else { return stop(Link.error) }
+            let map: [String: Remote]
+            do { map = try DeviceLibrary.build { i, n in DispatchQueue.main.async { self.scanned = i; self.scanTotal = n } } }
+            catch { return stop(error.localizedDescription) }
             y2_close()
-            let found = Scanner.scan(DeviceLibrary.mirror) { _ in }
-            for a in found {
-                for t in a.tracks {
-                    t.remote = map[DeviceLibrary.rel(t.url)]
-                }
-                a.tracks.removeAll { $0.remote == nil }
-                a.include = false
-            }
+            let found = DeviceLibrary.albums(map)
             DispatchQueue.main.async {
-                self.albums = found.filter { !$0.tracks.isEmpty }
+                self.albums = found
                 self.scanning = false
             }
         }
@@ -151,6 +199,7 @@ final class AppModel {
 enum Main {
     static func main() {
         let args = CommandLine.arguments
+        if args.count >= 2, args[1] == "--mtp-helper" { exit(y2_helper_main()) }
         if args.count >= 3, args[1] == "--scan" {
             // Test mode: print albums and suggested fixes, change nothing.
             for a in Scanner.scan(URL(fileURLWithPath: args[2]), progress: { _ in }) {
@@ -172,60 +221,67 @@ enum Main {
             }
             return
         }
+        if args.count >= 3, args[1] == "--sync" {
+            // Adds a music folder to the Y2 from the command line. Never overwrites or deletes.
+            let device = Device(), syncer = Syncer()
+            device.connect()
+            while device.state == .connecting { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) }
+            guard device.state == .ready else { print("not ready: \(device.state)"); return }
+            let albums = Scanner.scan(URL(fileURLWithPath: args[2])) { _ in }
+            device.match(albums)
+            for a in albums { print("\(a.deviceMatch)  \(a.artist) - \(a.title)") }
+            syncer.run(albums: albums.filter { !$0.allOnDevice }, device: device) {}
+            while syncer.running { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            syncer.log.forEach { print($0.ok == false ? "FAIL" : "    ", $0.text) }
+            return
+        }
         if args.count >= 4, args[1] == "--push" {
             // Test mode: add one file to an SD folder (never overwrites).
-            Device.freeFromPTPCamera(); var info = y2_info()
-            guard y2_open(&info) == Y2_OK else { print("open failed"); return }
-            var fid: UInt32 = 0
-            let a = y2_ensure_folder(args[3], &fid)
-            let b = y2_upload(args[2], fid, URL(fileURLWithPath: args[2]).lastPathComponent, 1, nil, nil)
-            print("folder rc \(a), upload rc \(b)"); y2_close(); return
+            var info = y2_info()
+            guard Link.open(&info) == Y2_OK else { print("open failed"); return }
+            let rc = Link.retry { _ in y2_put(args[2], args[3], URL(fileURLWithPath: args[2]).lastPathComponent, 1, 0, nil, nil) }
+            print("upload rc \(rc) \(rc == Y2_OK ? "" : Link.error)"); y2_close(); return
         }
         if args.count >= 3, args[1] == "--device-fix" {
             // Test mode: scan the Y2, apply every suggestion in albums under args[2], save them to the Y2.
-            Device.freeFromPTPCamera(); var info = y2_info()
-            guard y2_open(&info) == Y2_OK else { print("open failed"); return }
-            let map = DeviceLibrary.build { _, _ in }
-            let albums = Scanner.scan(DeviceLibrary.mirror) { _ in }.filter { a in
-                a.tracks.forEach { t in t.remote = map[DeviceLibrary.rel(t.url)] }
-                return a.remoteFolder?.hasPrefix(args[2]) == true
-            }
+            var info = y2_info()
+            guard Link.open(&info) == Y2_OK else { print("open failed"); return }
+            let map = try! DeviceLibrary.build { _, _ in }
+            let albums = DeviceLibrary.albums(map).filter { $0.remoteFolder?.hasPrefix(args[2]) == true }
             albums.forEach { $0.applyChecked() }
             for a in albums { for t in a.tracks { print("  \(t.fileName): \(t.enabledChanges)") } }
-            let r = DeviceLibrary.save(albums: albums) { print("  saving \($0)") }
+            let r = DeviceLibrary.save(albums: albums, job: Job())
             print("saved \(r.saved), failed \(r.failed)"); y2_close(); return
         }
         if args.count >= 2, args[1] == "--device-dry-run" {
             // Test mode: scan, RECONNECT, then do every save step except writing to the Y2.
-            Device.freeFromPTPCamera(); var info = y2_info()
-            guard y2_open(&info) == Y2_OK else { print("open failed"); return }
-            let map = DeviceLibrary.build { _, _ in }
+            var info = y2_info()
+            guard Link.open(&info) == Y2_OK else { print("open failed"); return }
+            let map = try! DeviceLibrary.build { _, _ in }
             y2_close()
-            let albums = Scanner.scan(DeviceLibrary.mirror) { _ in }
-            for a in albums { for t in a.tracks { t.remote = map[DeviceLibrary.rel(t.url)] }; a.applyChecked() }
+            let albums = DeviceLibrary.albums(map)
+            for a in albums { a.applyChecked() }
             let want = albums.reduce(0) { $0 + $1.tracks.filter { !$0.enabledChanges.isEmpty }.count }
-            Device.freeFromPTPCamera()
-            guard y2_open(&info) == Y2_OK else { print("reopen failed"); return }
-            let r = DeviceLibrary.save(albums: albums, dryRun: true) { _ in }
+            guard Link.open(&info) == Y2_OK else { print("reopen failed"); return }
+            let r = DeviceLibrary.save(albums: albums, dryRun: true, job: Job())
             y2_close()
-            try? FileManager.default.removeItem(at: DeviceLibrary.cache)
             print("dry run: \(want) songs need fixes, \(r.saved) ok, \(r.failed.count) failed"); r.failed.forEach { print("  \($0)") }
             return
         }
         if args.count >= 2, args[1] == "--device-scan" {
             // Test mode: read tags on the Y2 (read-only) and print suggestions.
-            Device.freeFromPTPCamera()
             var info = y2_info()
-            guard y2_open(&info) == Y2_OK else { print("open failed: \(String(cString: y2_last_error()))"); return }
+            guard Link.open(&info) == Y2_OK else { print("open failed: \(String(cString: y2_last_error()))"); return }
             let t0 = Date()
-            let map = DeviceLibrary.build { i, n in if i % 100 == 0 || i == n { print("  \(i)/\(n)") } }
+            let map = try! DeviceLibrary.build { i, n in if i % 100 == 0 || i == n { print("  \(i)/\(n)") } }
             y2_close()
-            let albums = Scanner.scan(DeviceLibrary.mirror) { _ in }
+            let albums = DeviceLibrary.albums(map)
             print("files with tags: \(map.count), albums: \(albums.count), took \(Int(Date().timeIntervalSince(t0)))s")
             for a in albums {
                 print("== \(a.artist) - \(a.title)  [\(a.tracks.count) tracks, art: \(a.hasArt)]  \(a.tracks.first.map { $0.tags.seconds } ?? 0)s")
-                for w in a.warnings { print("   ! \(w)") }
-                for t in a.tracks { for f in t.fixes { print("   \(t.fileName): \(f.field.label) '\(f.old)' -> '\(f.new)'") } }
+                for c in a.copies { if let b = albums.first(where: { $0.id == c }) { print("   COPY: \(a.remoteFolder ?? "") <-> \(b.remoteFolder ?? "")") } }
+                for t in a.tracks where t.repeated { print("   TWICE: \(t.fileName)") }
             }
             return
         }
@@ -234,7 +290,7 @@ enum Main {
             let root = URL(fileURLWithPath: args[2])
             let albums = Scanner.scan(root, progress: { _ in })
             albums.forEach { $0.applyChecked() }
-            let r = Saver.save(albums: albums, root: root, progress: { _ in })
+            let r = Saver.save(albums: albums, root: root, job: Job())
             print("saved \(r.saved), failed \(r.failed), backups \(r.backupDir?.path ?? "-")")
             return
         }

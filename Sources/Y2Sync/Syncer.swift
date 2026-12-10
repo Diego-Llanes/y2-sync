@@ -8,45 +8,40 @@ final class Syncer {
 
     var running = false
     var finished = false
-    var cancelRequested = false
-    var bytesDone: Int64 = 0
-    var bytesTotal: Int64 = 0
-    var current = ""
     var log: [Line] = []
     var sent = 0
     var skipped = 0
     var failed = 0
     var verify = true
+    let job: Job
+    init(job: Job = Job()) { self.job = job }
 
     /// Only touched on the device queue.
-    @ObservationIgnored private var qDone: Int64 = 0
     @ObservationIgnored private var qSent = 0
     @ObservationIgnored private var qSkipped = 0
     @ObservationIgnored private var qFailed = 0
-
-    var fraction: Double { bytesTotal > 0 ? min(1, Double(bytesDone) / Double(bytesTotal)) : 0 }
 
     static let ffmpeg: String? = ["/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg"].first { FileManager.default.isExecutableFile(atPath: $0) }
 
     func reset() {
         guard !running else { return }
-        finished = false; log = []; bytesDone = 0; bytesTotal = 0; current = ""; sent = 0; skipped = 0; failed = 0
+        finished = false; log = []; sent = 0; skipped = 0; failed = 0
     }
 
     func run(albums: [Album], device: Device, done: @escaping () -> Void) {
-        running = true; finished = false; cancelRequested = false
-        bytesDone = 0; qDone = 0; bytesTotal = albums.reduce(0) { $0 + $1.size }
-        log = []; sent = 0; skipped = 0; failed = 0; qSent = 0; qSkipped = 0; qFailed = 0
+        reset(); running = true
+        qSent = 0; qSkipped = 0; qFailed = 0
         let verify = self.verify
+        let bytes = albums.reduce(0) { $0 + $1.size }
+        job.begin("Syncing to the Y2", bytes: bytes, items: albums.reduce(0) { $0 + $1.tracks.count })
         device.queue.async { [self] in
             defer {
                 y2_close()
-                DispatchQueue.main.async { self.running = false; self.finished = true; device.connect(); done() }
+                DispatchQueue.main.async { self.job.finish(); self.running = false; self.finished = true; device.connect(); done() }
             }
-            Device.freeFromPTPCamera()
             var info = y2_info()
-            guard y2_open(&info) == Y2_OK else { say(false, "Could not open the player: \(String(cString: y2_last_error()))"); return }
-            let need = bytesTotal + 200 * 1024 * 1024
+            guard Link.open(&info) == Y2_OK else { say(false, "Could not open the player: \(Link.error)"); return }
+            let need = bytes + 200 * 1024 * 1024
             guard Int64(info.free_bytes) > need else {
                 say(false, "Not enough room on the SD card: need \(fmt(need)), free \(fmt(Int64(info.free_bytes)))."); return
             }
@@ -54,60 +49,47 @@ final class Syncer {
             try? FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             defer { try? FileManager.default.removeItem(at: staging) }
 
-            for album in albums {
-                if cancelRequested { say(nil, "Stopped. Nothing half-sent is left on the player."); break }
-                syncAlbum(album, staging: staging, verify: verify)
-            }
+            for album in albums where !job.cancelRequested { syncAlbum(album, staging: staging, verify: verify) }
+            if job.cancelRequested { say(nil, "Stopped. Nothing half-sent is left on the player.") }
             say(nil, "Done: \(qSent) sent, \(qSkipped) already there, \(qFailed) failed.")
         }
     }
 
     private func syncAlbum(_ a: Album, staging: URL, verify: Bool) {
-        let path = "Music/\(a.destinationFolder)"
-        var folderID: UInt32 = 0
-        guard y2_ensure_folder(path, &folderID) == Y2_OK else {
-            say(false, "\(a.title): \(String(cString: y2_last_error()))")
-            count(failed: a.tracks.count); addBytes(a.size); return
-        }
+        let path = "Music/\(a.targetFolder)"
         say(nil, "▸ \(a.artist) — \(a.title)  →  \(path)")
-
-        for t in a.tracks {
-            if cancelRequested { return }
+        for t in a.tracks where !job.cancelRequested {
             let name = sanitize(t.fileName)
-            var file = t.url
-            var staged: URL?
-            let changes = t.enabledChanges
-            if !changes.isEmpty {
-                do { staged = try stage(t, changes: changes, in: staging); file = staged! }
-                catch { say(false, "\(name): \(error.localizedDescription) (skipped)"); count(failed: 1); addBytes(t.size); continue }
+            job.item(name, bytes: t.size) { progress in
+                var file = t.url
+                defer { if file != t.url { try? FileManager.default.removeItem(at: file) } }
+                let changes = t.enabledChanges
+                if !changes.isEmpty {
+                    do { file = try stage(t, changes: changes, in: staging) }
+                    catch { say(false, "\(name): \(error.localizedDescription) (skipped)"); count(failed: 1); return }
+                }
+                upload(file, to: path, name: name, verify: verify, progress: progress)
             }
-            upload(file, to: folderID, name: name, size: t.size, verify: verify)
-            if let s = staged { try? FileManager.default.removeItem(at: s) }
         }
-        if let art = a.artFile {
-            let name = "cover." + art.pathExtension.lowercased()
-            upload(art, to: folderID, name: name, size: fileSize(art) ?? 0, verify: verify)
+        if !job.cancelRequested, let art = a.artFile {
+            job.name("cover")
+            upload(art, to: path, name: "cover." + art.pathExtension.lowercased(), verify: verify) { _ in }
+            job.add(fileSize(art) ?? 0)
         }
     }
 
-    private func upload(_ file: URL, to folder: UInt32, name: String, size: Int64, verify: Bool) {
-        DispatchQueue.main.async { self.current = name }
-        let base = qDone
-        var ctx = ProgressCtx(syncer: self, base: base)
-        let rc = withUnsafeMutablePointer(to: &ctx) { p in
-            y2_upload(file.path, folder, name, verify ? 1 : 0, { sent, _, c in
-                let ctx = c!.assumingMemoryBound(to: ProgressCtx.self).pointee
-                let v = ctx.base + Int64(sent)
-                DispatchQueue.main.async { ctx.syncer.bytesDone = v }
-                return 0
-            }, p)
+    private func upload(_ file: URL, to folder: String, name: String, verify: Bool, progress: @escaping (Double) -> Void) {
+        var started = false  // set once bytes may have reached the player: from then on a same-name file is ours
+        let rc = Link.retry { again in
+            Device.withProgress({ d, t in started = true; progress(t > 0 ? Double(d) / Double(t) : 0) }) { cb, ctx in
+                y2_put(file.path, folder, name, verify ? 1 : 0, again && started ? 1 : 0, cb, ctx)
+            }
         }
-        switch Int(rc) {
+        switch rc {
         case Y2_OK: count(sent: 1); say(true, name + (verify ? "  (checked)" : ""))
         case Y2_EXISTS: count(skipped: 1); say(nil, "\(name) already on the player, left alone")
-        default: count(failed: 1); say(false, "\(name): \(String(cString: y2_last_error()))")
+        default: count(failed: 1); say(false, "\(name): \(Link.error)")
         }
-        setBytes(base + size)
     }
 
     /// Copies the track to staging and writes the tag fixes there. The source file is never opened for writing.
@@ -129,7 +111,9 @@ final class Syncer {
     /// MP3, compares the raw bytes between the tags: an ID3v1 tag added after a
     /// cut-off last frame fools ffmpeg into counting it as audio.
     static func sameAudio(_ a: URL, _ b: URL) -> Bool {
-        guard let x = audioMD5(a), let y = audioMD5(b) else { return true }
+        var x: String?, y: String?
+        DispatchQueue.concurrentPerform(iterations: 2) { i in if i == 0 { x = audioMD5(a) } else { y = audioMD5(b) } }
+        guard let x, let y else { return true }
         if x == y { return true }
         guard a.pathExtension.lowercased() == "mp3", let m = mp3Body(a), let n = mp3Body(b) else { return false }
         return !m.isEmpty && m == n
@@ -164,10 +148,6 @@ final class Syncer {
         let (x, y, z) = (qSent, qSkipped, qFailed)
         DispatchQueue.main.async { self.sent = x; self.skipped = y; self.failed = z }
     }
-    private func addBytes(_ n: Int64) { setBytes(qDone + n) }
-    private func setBytes(_ v: Int64) { qDone = v; DispatchQueue.main.async { self.bytesDone = v } }
 }
-
-private struct ProgressCtx { let syncer: Syncer; let base: Int64 }
 
 func fmt(_ b: Int64) -> String { ByteCountFormatter.string(fromByteCount: b, countStyle: .file) }

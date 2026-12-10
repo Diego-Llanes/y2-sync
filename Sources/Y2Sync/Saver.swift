@@ -35,36 +35,44 @@ enum Saver {
     }
 
     /// Runs off the main thread. `root` is the scanned folder (for backup paths).
-    static func save(albums: [Album], root: URL, progress: @escaping (String) -> Void) -> Report {
+    static func save(albums: [Album], root: URL, job: Job) -> Report {
         var r = Report()
         let backup: URL? = keepBackups ? newBackupDir() : nil
         r.backupDir = backup
         let log = newLog()
-        for a in albums {
-            for t in a.tracks where !t.enabledChanges.isEmpty {
-                progress(t.fileName)
-                do {
-                    try saveTrack(t, changes: t.enabledChanges, root: root, backup: backup, log: log)
-                    r.saved += 1
-                } catch {
-                    r.failed.append("\(t.fileName): \(error.localizedDescription)")
+        let todo = albums.flatMap(\.tracks).filter { !$0.enabledChanges.isEmpty }
+        let lock = NSLock()
+        let pool = OperationQueue()
+        pool.maxConcurrentOperationCount = 4
+        for t in todo {
+            pool.addOperation {
+                if job.cancelRequested { return }
+                job.item(t.fileName, bytes: t.size) { _ in
+                    do {
+                        try saveTrack(t, changes: t.enabledChanges, root: root, backup: backup, log: log, lock: lock)
+                        lock.withLock { r.saved += 1 }
+                    } catch {
+                        lock.withLock { r.failed.append("\(t.fileName): \(error.localizedDescription)") }
+                    }
                 }
             }
-            if let art = a.droppedArt { if (try? saveArt(art, to: a.folder)) != nil { r.art += 1 } }
         }
+        pool.waitUntilAllOperationsAreFinished()
+        for a in albums { if let art = a.droppedArt { if (try? saveArt(art, to: a.folder)) != nil { r.art += 1 } } }
         return r
     }
 
-    static func saveTrack(_ t: Track, changes: [Field: String], root: URL, backup: URL?, log: URL) throws {
+    static func saveTrack(_ t: Track, changes: [Field: String], root: URL, backup: URL?, log: URL, lock: NSLock) throws {
         let fm = FileManager.default
         let src = t.url
         // Same file as when scanned? If not, someone changed it; do not guess.
         guard let now = TagIO.read(src), now == t.tags else { throw SyncError("file changed since the scan; rescan first") }
 
         // 1. Backup (if on), checked byte for byte.
-        let origHash = try sha256(src)
+        var origHash = ""
         var bak: URL?
         if let backup {
+            origHash = try sha256(src)
             let rel = src.path.hasPrefix(root.path + "/") ? String(src.path.dropFirst(root.path.count + 1)) : src.lastPathComponent
             let b = backup.appendingPathComponent(rel)
             try fm.createDirectory(at: b.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -96,10 +104,13 @@ enum Saver {
             "changes": Dictionary(uniqueKeysWithValues: changes.map { ($0.key.rawValue, $0.value) }),
             "old": Dictionary(uniqueKeysWithValues: changes.keys.map { ($0.rawValue, t.tags.joined($0)) }),
         ]
-        if let line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) {
-            if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(line + Data("\n".utf8)); try? h.close() }
-            else { try? (line + Data("\n".utf8)).write(to: log) }
-        }
+        lock.withLock { append(entry, to: log) }
+    }
+
+    static func append(_ entry: [String: Any], to log: URL) {
+        guard let line = try? JSONSerialization.data(withJSONObject: entry, options: [.sortedKeys]) else { return }
+        if let h = try? FileHandle(forWritingTo: log) { h.seekToEndOfFile(); h.write(line + Data("\n".utf8)); try? h.close() }
+        else { try? (line + Data("\n".utf8)).write(to: log) }
     }
 
     /// Puts a dropped cover in the album folder as cover.jpg; never replaces an existing image.
@@ -137,6 +148,11 @@ extension Album {
         }
         if droppedArt != nil, FileManager.default.fileExists(atPath: folder.appendingPathComponent("cover.jpg").path) {
             sidecarArt = folder.appendingPathComponent("cover.jpg"); droppedArt = nil
+        }
+        for (t, old) in zip(tracks, kept) {
+            for f in old where f.reason == Track.byHand && t.tags.joined(f.field) != f.new {
+                t.fixes.removeAll { $0.field == f.field }; t.fixes.append(f)
+            }
         }
         warnings = Rules.warnings(self)
     }

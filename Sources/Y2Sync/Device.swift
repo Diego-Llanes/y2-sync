@@ -60,21 +60,25 @@ final class Device {
         state = .connecting
         queue.async { [self] in
             var info = y2_info()
-            var rc = Y2_OK
-            for attempt in 0..<4 {
-                Device.freeFromPTPCamera()
-                rc = Int(y2_open(&info))
-                if rc == Y2_OK { break }
-                Thread.sleep(forTimeInterval: Double(attempt + 1))
-            }
-            guard rc == Y2_OK else {
-                let msg = String(cString: y2_last_error())
+            guard Link.open(&info) == Y2_OK else {
+                let msg = Link.error
                 DispatchQueue.main.async { self.state = .error(msg) }
                 return
             }
-            let folders = Device.readMusic()
+            var folders: [String: Set<String>] = [:]
+            let rc = Link.retry { _ in
+                folders = [:]
+                return Device.walk("Music") { _, path, _, _ in
+                    let p = String(path.dropFirst("Music/".count)) as NSString
+                    let dir = p.deletingLastPathComponent
+                    if !dir.isEmpty { folders[dir, default: []].insert(nameKey(p.lastPathComponent)) }
+                }
+            }
             y2_close() // let go between jobs so the player stays happy
+            let msg = Link.error
             DispatchQueue.main.async {
+                // No Music folder yet is fine; a failed listing is not.
+                guard rc == Y2_OK || rc == Y2_NOT_FOUND else { self.state = .error(msg); return }
                 self.model = withUnsafeBytes(of: info.model) { String(cString: $0.bindMemory(to: CChar.self).baseAddress!) }
                 self.freeBytes = Int64(info.free_bytes)
                 self.totalBytes = Int64(info.total_bytes)
@@ -84,45 +88,66 @@ final class Device {
         }
     }
 
-    /// Runs on `queue` with the device open.
-    static func readMusic() -> [String: Set<String>] {
-        var top: [String] = []
-        list("Music") { name, isFolder, _ in if isFolder { top.append(name) } }
-        var out: [String: Set<String>] = [:]
-        for f in top {
-            var names = Set<String>()
-            list("Music/\(f)") { name, _, _ in names.insert(name) }
-            out[f] = names
-        }
-        return out
-    }
-
-    static func list(_ path: String, _ body: (String, Bool, UInt64) -> Void) {
-        typealias Body = (String, Bool, UInt64) -> Void
-        withoutActuallyEscaping(body) { b in
+    /// Device queue, device open.
+    static func walk(_ root: String, _ body: (UInt32, String, UInt64, Int64) -> Void) -> Int32 {
+        typealias Body = (UInt32, String, UInt64, Int64) -> Void
+        return withoutActuallyEscaping(body) { b in
             var box: Body = b
-            withUnsafeMutablePointer(to: &box) { ptr in
-                _ = y2_list(path, { name, folder, size, ctx in
-                    let f = ctx!.assumingMemoryBound(to: Body.self).pointee
-                    f(String(cString: name!), folder != 0, size)
+            return withUnsafeMutablePointer(to: &box) { ptr in
+                y2_walk(root, { id, path, size, mtime, ctx in
+                    ctx!.assumingMemoryBound(to: Body.self).pointee(id, String(cString: path!), size, mtime)
                 }, ptr)
             }
         }
     }
 
-    /// Marks albums that already look present on the card.
+    static func list(_ path: String, _ body: (String, Bool, UInt64) -> Void) -> Int32 {
+        typealias Body = (String, Bool, UInt64) -> Void
+        return withoutActuallyEscaping(body) { b in
+            var box: Body = b
+            return withUnsafeMutablePointer(to: &box) { ptr in
+                y2_list(path, { name, folder, size, ctx in
+                    ctx!.assumingMemoryBound(to: Body.self).pointee(String(cString: name!), folder != 0, size)
+                }, ptr)
+            }
+        }
+    }
+
+    /// Hands `body` to C as a progress callback (done, total).
+    static func withProgress(_ body: @escaping (UInt64, UInt64) -> Void, _ call: (y2_progress_cb, UnsafeMutableRawPointer) -> Int32) -> Int32 {
+        typealias Body = (UInt64, UInt64) -> Void
+        var box: Body = body
+        return withUnsafeMutablePointer(to: &box) { ptr in
+            call({ d, t, ctx in ctx!.assumingMemoryBound(to: Body.self).pointee(d, t) }, ptr)
+        }
+    }
+
+    /// Marks albums already on the card. Goes by file names, so an album in a
+    /// folder with another name is still found and not sent twice.
     func match(_ albums: [Album]) {
         let keys = musicFolders.keys.map { ($0, norm($0)) }
         for a in albums {
-            if musicFolders[a.destinationFolder] != nil { a.deviceMatch = .same(a.destinationFolder); continue }
+            let names = Set(a.tracks.map { nameKey(sanitize($0.fileName)) })
+            func missing(_ f: String) -> Int { names.subtracting(musicFolders[f] ?? []).count }
+            if let hit = musicFolders.keys.first(where: { nameKey($0) == nameKey(a.destinationFolder) }) {
+                a.deviceMatch = .same(hit, missing: missing(hit)); continue
+            }
             let t = norm(a.title)
-            if t.count >= 3, let hit = keys.first(where: { $0.1.contains(t) }) { a.deviceMatch = .maybe(hit.0) }
+            let best = musicFolders.keys.map { ($0, names.count - missing($0)) }.max { $0.1 < $1.1 }
+            if let (f, n) = best, n > 0, Double(n) >= 0.8 * Double(names.count), names.count >= 3 || (t.count >= 3 && norm(f).contains(t)) {
+                a.deviceMatch = .same(f, missing: names.count - n)
+            } else if t.count >= 3, let hit = keys.first(where: { $0.1.contains(t) }) { a.deviceMatch = .maybe(hit.0) }
             else { a.deviceMatch = .none }
         }
     }
 
-    private func norm(_ s: String) -> String {
-        s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
-            .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(String.init).joined()
-    }
+    private func norm(_ s: String) -> String { plain(s) }
 }
+
+/// Letters and digits only, no accents or case: for comparing titles.
+func plain(_ s: String) -> String {
+    s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+        .unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(String.init).joined()
+}
+/// File names compare without case, and "é" may be one or two characters.
+func nameKey(_ s: String) -> String { s.precomposedStringWithCanonicalMapping.lowercased() }
