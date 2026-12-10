@@ -281,6 +281,7 @@ enum Main {
             for a in albums {
                 print("== \(a.artist) - \(a.title)  [\(a.tracks.count) tracks, art: \(a.hasArt)]  \(a.tracks.first.map { $0.tags.seconds } ?? 0)s")
                 for c in a.copies { if let b = albums.first(where: { $0.id == c }) { print("   COPY: \(a.remoteFolder ?? "") <-> \(b.remoteFolder ?? "")") } }
+                for t in a.tracks { for f in t.fixes { print("   \(t.fileName): \(f.field.label) '\(f.old)' -> '\(f.new)'") } }
                 for t in a.tracks where t.repeated { print("   TWICE: \(t.fileName)") }
             }
             return

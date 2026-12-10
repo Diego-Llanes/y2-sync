@@ -229,6 +229,21 @@ enum Rules {
         return parts.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
+    /// "SZA & Don Toliver" on an album by SZA is two artists. Only splits when the
+    /// album artist comes first, so "Simon & Garfunkel" stays whole. "& The Wailers" is a band.
+    static func splitGuests(_ s: String, after lead: String) -> [String] {
+        guard !lead.isEmpty else { return [s] }
+        for sep in [" & ", " and ", " x ", " with ", ", "] {
+            guard let r = s.range(of: lead + sep, options: [.anchored, .caseInsensitive]) else { continue }
+            let rest = String(s[r.upperBound...])
+            if ["the ", "his ", "her "].contains(where: { rest.lowercased().hasPrefix($0) }) { return [s] }
+            let guests = rest.replacingOccurrences(of: " & ", with: ",").components(separatedBy: ",")
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            return [lead] + guests
+        }
+        return [s]
+    }
+
     static func cleanQuotes(_ s: String) -> String {
         s.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2018}", with: "'")
     }
@@ -241,7 +256,8 @@ enum Rules {
         let rawArtists = tags.values[.artist] ?? []
         if !rawArtists.isEmpty {
             let old = rawArtists.count > 1 ? rawArtists.joined(separator: " | ") : rawArtists[0]
-            let parts = rawArtists.flatMap(splitArtists).map(cleanQuotes)
+            let lead = cleanQuotes(tags.joined(.albumArtist))
+            let parts = rawArtists.flatMap(splitArtists).map(cleanQuotes).flatMap { splitGuests($0, after: lead) }
             var seen = Set<String>(); let uniq = parts.filter { seen.insert($0.lowercased()).inserted }
             let new = uniq.joined(separator: ";")
             if new != rawArtists.joined(separator: ";") || rawArtists.count > 1 {
@@ -279,6 +295,11 @@ enum Rules {
         }
         if tags.trackNumber == 0, let n = Int(lead), n > 0, n < 200 {
             out.append(Fix(field: .track, old: tags.first(.track), new: String(n % 100 == n ? n : n % 100), reason: "No track number; taken from the file name"))
+        }
+        // "SZA - SOS Deluxe" by SZA: drop the name in front.
+        let album = tags.first(.album)
+        if !aa.isEmpty, let r = album.range(of: aa + " - ", options: [.anchored, .caseInsensitive]), r.upperBound < album.endIndex {
+            out.append(Fix(field: .album, old: album, new: String(album[r.upperBound...]), reason: "The artist's name is stuck to the front of the album"))
         }
         if tags.first(.album).isEmpty {
             out.append(Fix(field: .album, old: "", new: t.url.deletingLastPathComponent().lastPathComponent, reason: "No album tag; taken from the folder name"))
