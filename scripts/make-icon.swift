@@ -1,6 +1,7 @@
 import SwiftUI
-// Draws the Y2 Sync app icon with CoreGraphics.
-// Usage: swift scripts/make-icon.swift <outfolder> [--readme <png path>]
+// Draws the Y2 Sync app icon, light and dark: a big 2 with an arrow foot, whose slash is also the right arm of a Y.
+// Usage: swift scripts/make-icon.swift <outfolder> [--readme <folder>]
+// --readme also writes icon-light.png and icon-dark.png there, 512 px.
 import Foundation
 import CoreGraphics
 import ImageIO
@@ -10,128 +11,56 @@ let space = CGColorSpace(name: CGColorSpace.sRGB)!
 func col(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
     CGColor(colorSpace: space, components: [CGFloat((hex >> 16) & 255) / 255, CGFloat((hex >> 8) & 255) / 255, CGFloat(hex & 255) / 255, a])!
 }
-func grad(_ stops: [(UInt32, CGFloat)]) -> CGGradient {
-    CGGradient(colorsSpace: space, colors: stops.map { col($0.0) } as CFArray, locations: stops.map { $0.1 })!
-}
-func rrect(_ r: CGRect, _ radius: CGFloat) -> CGPath {
-    CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
-}
-/// Apple's tile shape: rounded corners that ease into straight sides.
-func squircle(_ r: CGRect) -> CGPath { Path(roundedRect: r, cornerRadius: r.width * 0.2237, style: .continuous).cgPath }
-func fill(_ c: CGContext, _ path: CGPath, _ g: CGGradient, from: CGPoint, to: CGPoint) {
-    c.saveGState(); c.addPath(path); c.clip()
-    c.drawLinearGradient(g, start: from, end: to, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-    c.restoreGState()
-}
-func shadowed(_ c: CGContext, dy: CGFloat, blur: CGFloat, alpha: CGFloat, _ body: () -> Void) {
-    c.saveGState()
-    c.setShadow(offset: CGSize(width: 0, height: -dy), blur: blur, color: col(0x0A0030, alpha))
-    c.beginTransparencyLayer(auxiliaryInfo: nil)
-    body()
-    c.endTransparencyLayer()
-    c.restoreGState()
+
+struct Look {
+    let name: String, tile, arm, two, edge: CGColor
+    static let light = Look(name: "AppIcon", tile: col(0xF6F5F1), arm: col(0x111214), two: col(0x111214), edge: col(0x000000, 0.10))
+    static let dark = Look(name: "AppIconDark", tile: col(0x111214), arm: col(0xF6F5F1), two: col(0xFF5A1F), edge: col(0xFFFFFF, 0.14))
 }
 
-/// Two beamed eighth notes, centered at (cx, cy), about `w` wide.
-func note(_ c: CGContext, cx: CGFloat, cy: CGFloat, w: CGFloat) {
-    c.saveGState()
-    c.translateBy(x: cx, y: cy)
-    c.scaleBy(x: w / 200, y: w / 200)       // design space 200 wide, 200 tall, origin at center
-    var pieces: [CGPath] = []
-    for hx in [-52.0, 48.0] {
-        var t = CGAffineTransform(translationX: hx, y: -66).rotated(by: 0.38)
-        pieces.append(CGPath(ellipseIn: CGRect(x: -42, y: -31, width: 84, height: 62), transform: &t))
-    }
-    pieces.append(CGPath(rect: CGRect(x: -34, y: -66, width: 20, height: 150), transform: nil))
-    pieces.append(CGPath(rect: CGRect(x: 66, y: -66, width: 20, height: 126), transform: nil))
-    let beam = CGMutablePath()
-    beam.move(to: CGPoint(x: -34, y: 104)); beam.addLine(to: CGPoint(x: 86, y: 78))
-    beam.addLine(to: CGPoint(x: 86, y: 30)); beam.addLine(to: CGPoint(x: -34, y: 56))
-    beam.closeSubpath()
-    pieces.append(beam)
-    let g = grad([(0xE2ECFF, 0), (0xA9B4FF, 0.5), (0x8F72FF, 1)])
-    for pc in pieces {
-        c.saveGState(); c.addPath(pc); c.clip()
-        c.drawLinearGradient(g, start: CGPoint(x: -50, y: 110), end: CGPoint(x: 50, y: -100), options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-        c.restoreGState()
-    }
-    c.restoreGState()
-}
+/// The left arm of the Y.
+let armPath: CGPath = {
+    let p = CGMutablePath()
+    p.move(to: CGPoint(x: 236, y: 286)); p.addLine(to: CGPoint(x: 458, y: 508))
+    return p
+}()
+/// The 2: a round top, a slash at 45°, and a foot that ends in an arrow.
+let twoPath: CGPath = {
+    let p = CGMutablePath()
+    p.addArc(center: CGPoint(x: 668, y: 350), radius: 128, startAngle: .pi, endAngle: .pi / 4, clockwise: false)
+    let e = p.currentPoint, foot: CGFloat = 770, tip: CGFloat = 812, head: CGFloat = 84
+    p.addLine(to: CGPoint(x: e.x - (foot - e.y), y: foot))
+    p.addLine(to: CGPoint(x: tip, y: foot))
+    p.move(to: CGPoint(x: tip - head, y: foot - head)); p.addLine(to: CGPoint(x: tip, y: foot)); p.addLine(to: CGPoint(x: tip - head, y: foot + head))
+    return p
+}()
 
-func draw(_ c: CGContext, px: Int) {
+/// Draws on a 1024 canvas. Icons 32 px and smaller get a bigger mark and no shadow.
+func draw(_ c: CGContext, _ look: Look, px: Int) {
     let small = px <= 32
-    let mid = px <= 64
-    // tile
+    c.translateBy(x: 0, y: 1024); c.scaleBy(x: 1, y: -1)        // y goes down from here
     let tile = CGRect(x: 100, y: 100, width: 824, height: 824)
-    let tilePath = squircle(tile)
-    if !small {
-        shadowed(c, dy: 12, blur: 28, alpha: 0.42) {
-            c.addPath(tilePath); c.setFillColor(col(0x4A3AD8)); c.fillPath()
-        }
-    }
-    fill(c, tilePath, grad([(0x2F6BFF, 0), (0x5B2BD9, 1)]), from: CGPoint(x: 0, y: 924), to: CGPoint(x: 0, y: 100))
-    // gentle top light
-    c.saveGState(); c.addPath(tilePath); c.clip()
-    c.drawRadialGradient(CGGradient(colorsSpace: space, colors: [col(0xFFFFFF, 0.30), col(0xFFFFFF, 0)] as CFArray, locations: [0, 1])!,
-                         startCenter: CGPoint(x: 512, y: 960), startRadius: 0, endCenter: CGPoint(x: 512, y: 960), endRadius: 560, options: [])
-    c.restoreGState()
-    // inner hairline
-    if !small {
-        c.saveGState(); c.addPath(tilePath); c.clip()
-        c.addPath(tilePath); c.setStrokeColor(col(0xFFFFFF, 0.18)); c.setLineWidth(3); c.strokePath()
-        c.restoreGState()
-    }
-
-    // player
-    let k: CGFloat = small ? 1.16 : (mid ? 1.08 : 1.0)
+    let shape = Path(roundedRect: tile, cornerRadius: tile.width * 0.2237, style: .continuous).cgPath   // Apple's tile shape
     c.saveGState()
-    c.translateBy(x: 512, y: 512); c.scaleBy(x: k, y: k); c.translateBy(x: -512, y: -512)
-    let body = CGRect(x: 312, y: 202, width: 400, height: 620)
-    let bodyPath = rrect(body, 62)
-    let draws: () -> Void = {
-        fill(c, bodyPath, grad([(0xFFFFFF, 0), (0xEEF0F8, 1)]), from: CGPoint(x: 0, y: 822), to: CGPoint(x: 0, y: 202))
-    }
-    if small { draws() } else { shadowed(c, dy: 16, blur: 30, alpha: 0.45, draws) }
-    if !small {
-        c.saveGState(); c.addPath(bodyPath); c.clip()
-        c.addPath(bodyPath); c.setStrokeColor(col(0xFFFFFF, 0.9)); c.setLineWidth(5); c.strokePath()
-        c.restoreGState()
-    }
-    // screen
-    let screen = CGRect(x: 348, y: 540, width: 328, height: 242)
-    let screenPath = rrect(screen, 26)
-    fill(c, screenPath, grad([(0x1B1F4A, 0), (0x0B0D26, 1)]), from: CGPoint(x: 0, y: 782), to: CGPoint(x: 0, y: 540))
-    if !small {
-        c.saveGState(); c.addPath(screenPath); c.clip()
-        c.addPath(screenPath); c.setStrokeColor(col(0x000000, 0.35)); c.setLineWidth(6); c.strokePath()
-        c.restoreGState()
-    }
-    note(c, cx: 512, cy: 656, w: small ? 215 : 190)
-    // click wheel
-    let wc = CGPoint(x: 512, y: 372)
-    let ringR: CGFloat = 138
-    let ring = CGPath(ellipseIn: CGRect(x: wc.x - ringR, y: wc.y - ringR, width: ringR * 2, height: ringR * 2), transform: nil)
-    fill(c, ring, grad(small ? [(0xB9BED2, 0), (0xA2A8C0, 1)] : [(0xDCDFEA, 0), (0xC3C7D6, 1)]), from: CGPoint(x: 0, y: wc.y + ringR), to: CGPoint(x: 0, y: wc.y - ringR))
-    if !small {
-        c.saveGState(); c.addPath(ring); c.clip()
-        c.addPath(ring); c.setStrokeColor(col(0x8E93AA, 0.35)); c.setLineWidth(4); c.strokePath()
-        c.restoreGState()
-    }
-    let cr: CGFloat = 58
-    let cp = CGPath(ellipseIn: CGRect(x: wc.x - cr, y: wc.y - cr, width: cr * 2, height: cr * 2), transform: nil)
-    if small { c.addPath(cp); c.setFillColor(col(0xFFFFFF)); c.fillPath() }
-    else {
-        shadowed(c, dy: 3, blur: 6, alpha: 0.25) { fill(c, cp, grad([(0xFFFFFF, 0), (0xF1F2F8, 1)]), from: CGPoint(x: 0, y: wc.y + cr), to: CGPoint(x: 0, y: wc.y - cr)) }
-    }
+    if !small { c.setShadow(offset: CGSize(width: 0, height: -12 * CGFloat(px) / 1024), blur: 28 * CGFloat(px) / 1024, color: col(0x000000, 0.3)) }
+    c.addPath(shape); c.setFillColor(look.tile); c.fillPath()
     c.restoreGState()
+    c.saveGState(); c.addPath(shape); c.clip()
+    c.addPath(shape); c.setStrokeColor(look.edge); c.setLineWidth(small ? 32 : 6); c.strokePath()
+    c.restoreGState()
+
+    let k: CGFloat = small ? 0.94 : 0.86
+    c.translateBy(x: 512, y: 512); c.scaleBy(x: k, y: k); c.translateBy(x: -524, y: -538)   // the mark's middle
+    c.setLineCap(.round); c.setLineJoin(.round); c.setLineWidth(76)
+    c.addPath(armPath); c.setStrokeColor(look.arm); c.strokePath()
+    c.addPath(twoPath); c.setStrokeColor(look.two); c.strokePath()
 }
 
-func render(px: Int) -> CGImage {
+func render(_ look: Look, px: Int) -> CGImage {
     let c = CGContext(data: nil, width: px, height: px, bitsPerComponent: 8, bytesPerRow: 0, space: space,
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
-    c.interpolationQuality = .high
     c.scaleBy(x: CGFloat(px) / 1024, y: CGFloat(px) / 1024)
-    draw(c, px: px)
+    draw(c, look, px: px)
     return c.makeImage()!
 }
 func writePNG(_ img: CGImage, _ path: String) {
@@ -143,19 +72,23 @@ func writePNG(_ img: CGImage, _ path: String) {
 var args = Array(CommandLine.arguments.dropFirst())
 var readme: String?
 if let i = args.firstIndex(of: "--readme"), i + 1 < args.count { readme = args[i + 1]; args.removeSubrange(i...i + 1) }
-guard let out = args.first else { print("usage: make-icon.swift <outfolder> [--readme <png>]"); exit(1) }
+guard let out = args.first else { print("usage: make-icon.swift <outfolder> [--readme <folder>]"); exit(1) }
 let fm = FileManager.default
-let set = out + "/AppIcon.iconset"
-try? fm.removeItem(atPath: set)
-try fm.createDirectory(atPath: set, withIntermediateDirectories: true)
-for base in [16, 32, 128, 256, 512] {
-    writePNG(render(px: base), "\(set)/icon_\(base)x\(base).png")
-    writePNG(render(px: base * 2), "\(set)/icon_\(base)x\(base)@2x.png")
+for look in [Look.light, .dark] {
+    let set = "\(out)/\(look.name).iconset"
+    try? fm.removeItem(atPath: set)
+    try fm.createDirectory(atPath: set, withIntermediateDirectories: true)
+    for base in [16, 32, 128, 256, 512] {
+        writePNG(render(look, px: base), "\(set)/icon_\(base)x\(base).png")
+        writePNG(render(look, px: base * 2), "\(set)/icon_\(base)x\(base)@2x.png")
+    }
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
+    p.arguments = ["-c", "icns", set, "-o", "\(out)/\(look.name).icns"]
+    try p.run(); p.waitUntilExit()
+    guard p.terminationStatus == 0 else { exit(p.terminationStatus) }
 }
-writePNG(render(px: 1024), out + "/icon-1024.png")
-if let r = readme { writePNG(render(px: 512), r) }
-let p = Process()
-p.executableURL = URL(fileURLWithPath: "/usr/bin/iconutil")
-p.arguments = ["-c", "icns", set, "-o", out + "/AppIcon.icns"]
-try p.run(); p.waitUntilExit()
-exit(p.terminationStatus)
+if let r = readme {
+    writePNG(render(.light, px: 512), r + "/icon-light.png")
+    writePNG(render(.dark, px: 512), r + "/icon-dark.png")
+}

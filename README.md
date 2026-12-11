@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/icon.png" alt="" width="128">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/icon-dark.png">
+    <img src="docs/images/icon-light.png" alt="" width="128">
+  </picture>
 </p>
 
 <h1 align="center">Y2 Sync</h1>

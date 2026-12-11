@@ -1,6 +1,6 @@
 :root {
   --bg: #050609; --text: #f5f6fa; --soft: #a3a9b8; --line: rgba(255,255,255,.1);
-  --accent: #8ea2ff; --blue: #4c83ff; --violet: #7a4df0; --panel: #15171d;
+  --accent: #ff7a45; --panel: #15171d;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --ease: cubic-bezier(.2,.7,.2,1);
 }
@@ -11,8 +11,8 @@ body {
   font: 17px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
   background:
-    radial-gradient(900px 700px at 4% -120px, rgba(60,110,255,.28), transparent 70%),
-    radial-gradient(900px 640px at 100% -60px, rgba(255,150,90,.15), transparent 70%),
+    radial-gradient(900px 700px at 4% -120px, rgba(255,255,255,.07), transparent 70%),
+    radial-gradient(900px 640px at 100% -60px, rgba(255,90,31,.16), transparent 70%),
     var(--bg);
   background-repeat: no-repeat;
 }
@@ -41,7 +41,7 @@ nav .quiet:hover { color: #fff; }
 
 /* Buttons */
 .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 24px; border: 1px solid #fff; border-radius: 99px; background: #fff; color: #08090d; font-weight: 620; font-size: 1rem; text-decoration: none; transition: background .2s, border-color .2s, transform .2s var(--ease); }
-.btn:hover { background: #dfe4ff; border-color: #dfe4ff; }
+.btn:hover { background: #ece9e2; border-color: #ece9e2; }
 .btn:active { transform: scale(.98); }
 .btn.small { min-height: 36px; padding: 0 17px; font-size: .9rem; }
 .btn.ghost { background: rgba(255,255,255,.04); border-color: rgba(255,255,255,.2); color: #fff; }
@@ -59,20 +59,20 @@ h1 span { display: block; }
 .lead { max-width: 31em; margin: 26px 0 30px; color: var(--soft); font-size: 1.13rem; text-wrap: pretty; }
 .buttons { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 18px; }
 .stage { position: relative; }
-.stage::before, .row .shot::before, .demo::before { content: ""; position: absolute; z-index: -1; inset: -12% -8%; background: radial-gradient(closest-side, rgba(88,86,255,.3), transparent); pointer-events: none; }
+.stage::before, .row .shot::before, .demo::before { content: ""; position: absolute; z-index: -1; inset: -12% -8%; background: radial-gradient(closest-side, rgba(255,90,31,.13), transparent); pointer-events: none; }
 .window { width: 860px; max-width: none; filter: drop-shadow(0 36px 60px rgba(0,0,0,.6)); }
 
 /* A little player, drawn like the one in our icon */
 .y2 { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 300px; height: 456px; padding: 18px 18px 24px; border-radius: 34px; background: linear-gradient(#fff, #e6e9f3); box-shadow: 0 34px 70px rgba(0,0,0,.6), inset 0 -2px 4px rgba(60,60,120,.16); }
-.y2 .screen { width: 100%; overflow: hidden; border-radius: 14px; background: linear-gradient(#171c3d, #0d1024); color: #eef0ff; }
+.y2 .screen { width: 100%; overflow: hidden; border-radius: 14px; background: linear-gradient(#1e1f24, #0f1013); color: #eef0ff; }
 .wheel { position: relative; width: 190px; aspect-ratio: 1; border-radius: 50%; background: linear-gradient(#d9dce8, #c2c6d6); box-shadow: inset 0 0 0 1px rgba(60,60,110,.16); }
 .wheel::after { content: ""; position: absolute; inset: 31%; border-radius: 50%; background: linear-gradient(#fff, #eff1f8); box-shadow: 0 3px 8px rgba(50,50,90,.22); }
 .y2.mini { position: absolute; left: -34px; bottom: -44px; width: 148px; height: 228px; padding: 10px 10px 14px; border-radius: 19px; }
 .mini .screen { border-radius: 9px; display: flex; gap: 8px; align-items: center; padding: 11px 9px; height: 88px; }
 .mini .screen img { width: 48px; border-radius: 5px; }
-.mini .screen p { flex: 1; min-width: 0; font-size: 8.5px; line-height: 1.45; color: #b6bcdf; }
+.mini .screen p { flex: 1; min-width: 0; font-size: 8.5px; line-height: 1.45; color: #b9bcc4; }
 .mini .screen b { display: block; color: #fff; font-size: 9px; white-space: nowrap; }
-.mini .screen i { display: block; height: 3px; margin-top: 7px; border-radius: 3px; background: linear-gradient(90deg, #8ea2ff 58%, rgba(255,255,255,.2) 0); }
+.mini .screen i { display: block; height: 3px; margin-top: 7px; border-radius: 3px; background: linear-gradient(90deg, #ff7a45 58%, rgba(255,255,255,.2) 0); }
 .mini .wheel { width: 98px; }
 
 /* Feature rows */
@@ -119,8 +119,8 @@ ins { color: #fff; font-weight: 560; text-decoration: none; }
 .y2 .head { padding: 9px 14px 7px; border-bottom: 1px solid rgba(255,255,255,.12); font-size: .8rem; font-weight: 650; line-height: 1.3; }
 .y2 ul { height: 168px; padding: 3px 0; }
 .y2 li { height: 27px; padding: 0 14px; overflow: hidden; font-size: .84rem; line-height: 27px; white-space: nowrap; text-overflow: ellipsis; }
-.y2 li.old { color: #ffc27a; }
-.y2 li.new { color: #b3c0ff; }
+.y2 li.old { color: #9a9fab; }
+.y2 li.new { color: #ff9a70; }
 .tidy:has(#f1:checked) .o1, .tidy:has(#f2:checked) .o2, .tidy:has(#f3:checked) .o3,
 .tidy:has(#f1:not(:checked)) .n1, .tidy:has(#f2:not(:checked)) .n2 { display: none; }
 @media (prefers-reduced-motion: no-preference) { .y2 li { animation: in .5s var(--ease); } }
@@ -149,11 +149,11 @@ ins { color: #fff; font-weight: 560; text-decoration: none; }
 .care h2 { font-size: clamp(1.6rem, 2.3vw, 2.1rem); letter-spacing: -.03em; }
 .care ul { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px; margin-top: 28px; }
 .care h3 { font-size: 1rem; font-weight: 640; line-height: 1.35; }
-.care li { padding-top: 18px; border-top: 2px solid var(--accent); border-image: linear-gradient(90deg, var(--blue), var(--violet)) 1; }
+.care li { padding-top: 18px; border-top: 2px solid var(--accent); }
 .care li p { margin-top: 6px; color: var(--soft); font-size: .94rem; line-height: 1.5; }
 
 /* Install */
-.install { padding-block: clamp(56px, 7vw, 100px) clamp(80px, 9vw, 130px); text-align: center; background: radial-gradient(640px 380px at 50% 62%, rgba(90,80,255,.16), transparent 75%); }
+.install { padding-block: clamp(56px, 7vw, 100px) clamp(80px, 9vw, 130px); text-align: center; background: radial-gradient(640px 380px at 50% 62%, rgba(255,90,31,.1), transparent 75%); }
 .install .wrap > img { margin: 0 auto 14px; object-fit: contain; }
 .install h2 { font-size: clamp(2.4rem, 4.6vw, 4rem); }
 .install .cmd { margin: 30px 0 24px; text-align: left; }

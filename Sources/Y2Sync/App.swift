@@ -28,8 +28,19 @@ struct Y2SyncApp: App {
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var look: NSKeyValueObservation?
+
+    /// The Dock icon follows light and dark mode while the app is open. Finder always shows the light one.
+    private func followAppearance() {
+        look = NSApp.observe(\.effectiveAppearance, options: [.initial, .new]) { app, _ in
+            let dark = app.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            app.applicationIconImage = dark ? NSImage(named: "AppIconDark") : nil   // nil: the app's own icon
+        }
+    }
+
     func applicationDidFinishLaunching(_ n: Notification) {
         NSApp.setActivationPolicy(.regular)
+        followAppearance()
         if !Demo.on { DeviceLibrary.sweep() }
         NSApp.activate(ignoringOtherApps: true)
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- New icon, in light and dark. The Dock icon follows your Mac's light or dark mode while the app is open.
+
 ## 0.2.0
 
 The first release.

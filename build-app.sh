@@ -10,7 +10,7 @@ APP="${Y2_OUT:-.}/Y2 Sync.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp .build/release/Y2Sync "$APP/Contents/MacOS/Y2Sync"
-cp .build/icon/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp .build/icon/AppIcon.icns .build/icon/AppIconDark.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<PL
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
