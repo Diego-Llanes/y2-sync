@@ -203,7 +203,7 @@ struct MissingCoversPage: View {
     var ready: [Album] { model.library.filter { $0.droppedArt != nil } }
 
     var body: some View {
-        let albums = model.found(model.tidy(.covers)), ready = ready
+        let albums = model.found(model.tidy(.covers)).filter { $0.droppedArt == nil }, ready = ready
         if albums.isEmpty && ready.isEmpty {
             ContentUnavailableView("No missing covers", systemImage: "photo", description: Text("Every album on your Y2 has a cover."))
         } else {

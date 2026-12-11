@@ -88,7 +88,7 @@ struct ContentView: View {
 
     @ViewBuilder var bottomBar: some View {
         Group {
-            if model.job.running, !model.showSync { JobBar(job: model.job) }
+            if model.job.running, !model.showSync { JobBar(job: model.job, show: model.syncer.running ? { model.showSync = true } : nil) }
             else if let s = model.status {
                 Label(s, systemImage: "checkmark").font(.callout).padding(.horizontal, 16).padding(.vertical, 9).floating()
                     .transition(.opacity)

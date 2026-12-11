@@ -109,7 +109,7 @@ final class AppModel {
     func tidy(_ p: Page) -> [Album] {
         switch p {
         case .fixes: library.filter { $0.pendingCount > 0 || $0.unsaved }
-        case .covers: library.filter { !$0.hasArt }
+        case .covers: library.filter { !$0.hasArt || $0.droppedArt != nil } // a new cover stays until it is saved
         case .duplicates: library.filter { !$0.copies.isEmpty || $0.tracks.contains(where: \.repeated) }
             .sorted { plain($0.title) < plain($1.title) } // copies side by side
         default: library
@@ -214,7 +214,14 @@ final class AppModel {
     func askSync() { if idle, !chosen.isEmpty { syncer.reset(); showSync = true } }
     func startSync() {
         guard idle, !Demo.on, !chosen.isEmpty else { return }
-        syncer.run(albums: chosen, device: device) { [self] in needsLoad = true }
+        syncer.run(albums: chosen, device: device) { [self] in
+            needsLoad = true
+            guard !showSync else { return } // the sheet says how it went
+            let s = syncer
+            s.finished = false
+            if s.failed == 0 { say("Added \(count(s.sent, "song")) to your Y2") }
+            else { problem = Problem(title: "Some songs weren't added", note: "\(count(s.sent, "song")) added. These were not:", lines: s.log.filter { $0.ok == false }.map(\.text)) }
+        }
     }
 
     // MARK: Saving tags and covers
@@ -306,5 +313,5 @@ extension Album {
 }
 
 /// "1 album", "3 albums"
-func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : "s")" }
+func count(_ n: Int, _ word: String) -> String { "\(n.formatted()) \(word)\(n == 1 ? "" : word.hasSuffix("x") ? "es" : "s")" }
 func clock(_ s: Int) -> String { String(format: "%d:%02d", s / 60, s % 60) }

@@ -22,7 +22,7 @@ struct AddMusicPage: View {
             if albums.isEmpty { ContentUnavailableView.search(text: model.search) }
             else {
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Style.tile), spacing: 20, alignment: .top)], alignment: .leading, spacing: 20) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Style.tile, maximum: 220), spacing: 20, alignment: .top)], alignment: .leading, spacing: 24) {
                         ForEach(albums) { a in IncomingTile(model: model, album: a) }
                     }
                     .padding(Style.gap)

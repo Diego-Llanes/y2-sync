@@ -91,7 +91,7 @@ struct AlbumPage: View {
     @ViewBuilder private var notes: some View {
         let lines = VStack(alignment: .leading, spacing: 6) {
             if album.pendingCount > 0 {
-                note { Text(album.pendingCount == 1 ? "1 suggested fix" : "\(album.pendingCount) suggested fixes").foregroundStyle(.secondary)
+                note { Text(count(album.pendingCount, "suggested fix")).foregroundStyle(.secondary)
                     Button("Review…") { model.reviewing = album }.buttonStyle(.link) }
             }
             if album.unsaved {

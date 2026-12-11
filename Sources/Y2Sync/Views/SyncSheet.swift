@@ -7,7 +7,9 @@ struct SyncSheet: View {
     @AppStorage("verifySync") private var verify = true
     var s: Syncer { model.syncer }
 
-    var chosen: [Album] { model.chosen }
+    /// What was ticked when the sheet opened; albums get unticked once they are on the Y2.
+    @State private var picked: [Album] = []
+    var chosen: [Album] { picked.isEmpty ? model.chosen : picked }
     var songs: Int { chosen.reduce(0) { $0 + $1.tracks.count } }
 
     var body: some View {
@@ -19,6 +21,7 @@ struct SyncSheet: View {
         .frame(width: 440)
         .fixedSize(horizontal: false, vertical: true)
         .interactiveDismissDisabled(s.running)
+        .onAppear { picked = model.chosen }
     }
 
     // MARK: Pieces
