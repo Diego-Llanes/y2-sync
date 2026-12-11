@@ -24,41 +24,56 @@ struct EditSheet: View {
         Binding(get: { songs[t.id]?[f] ?? t.value(f) }, set: { songs[t.id, default: [:]][f] = $0 })
     }
 
+    enum Tab: String, CaseIterable { case album = "Album", songs = "Songs" }
+    @State private var tab = Tab.album
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Edit info").font(.title2.weight(.bold))
-            Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 8) {
-                ForEach(Self.sharedFields, id: \.self) { f in
-                    GridRow {
-                        Text(f == .artist ? "Artist (all songs)" : f.label).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                        TextField(common(f) == nil ? "Differs between songs. Leave empty to keep" : "", text: all(f))
-                    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                Cover(album: album).frame(width: 64, height: 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(album.title).font(.title3.weight(.semibold)).lineLimit(1)
+                    Text(album.artist).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
+                Spacer()
             }
-            Text("Put a ; between names to list several artists or genres.").font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 12)
+            Picker("Show", selection: $tab) { ForEach(Tab.allCases, id: \.self) { Text($0.rawValue) } }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 200)
+                .padding(.horizontal, 20).padding(.bottom, 8)
+            Group { if tab == .album { albumTab } else { songsTab } }
             Divider()
-            ScrollView {
-                Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 6) {
-                    GridRow { Text("#"); Text("Title"); Text("Artist") }.font(.caption).foregroundStyle(.secondary)
-                    ForEach(album.tracks) { t in
-                        GridRow {
-                            TextField("", text: one(t, .track)).frame(width: 44)
-                            TextField(t.fileName, text: one(t, .title))
-                            TextField("", text: one(t, .artist)).disabled(shared[.artist] != nil)
-                        }
-                    }
-                }.padding(.trailing, 10)
-            }
             HStack {
-                Text(album.remoteFolder != nil ? "Saves to the Y2." : "Saves to the files on this Mac.").font(.caption).foregroundStyle(.secondary)
+                Text(album.remoteFolder != nil ? "Saves to your Y2." : "Saves to the files on this Mac.").font(.callout).foregroundStyle(.secondary)
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("Save") { save() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(!model.idle)
             }
+            .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .textFieldStyle(.roundedBorder)
-        .padding(22)
-        .frame(width: 680, height: 600)
+        .frame(width: 560, height: 520)
+    }
+
+    var albumTab: some View {
+        Form {
+            Section {
+                ForEach(Self.sharedFields, id: \.self) { f in
+                    TextField(f == .artist ? "Artist (all songs)" : f.label, text: all(f), prompt: Text(common(f) == nil ? "Mixed" : ""))
+                }
+            } footer: {
+                Text("Separate several artists or genres with a semicolon.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    var songsTab: some View {
+        Table(album.tracks) {
+            TableColumn("#") { t in TextField("#", text: one(t, .track)) }.width(46)
+            TableColumn("Title") { t in TextField(t.fileName, text: one(t, .title)) }
+            TableColumn("Artist") { t in TextField("Artist", text: one(t, .artist)).disabled(shared[.artist] != nil) }
+        }
+        .textFieldStyle(.plain)
     }
 
     func save() {
