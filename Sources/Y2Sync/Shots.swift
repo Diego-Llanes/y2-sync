@@ -61,6 +61,14 @@ enum Shots {
                     win.makeKeyAndOrderFront(nil)
                     try? await Task.sleep(for: .seconds(0.3))
                 }
+                // The window can be moved or come out small while the screen changes; every picture must be the same size.
+                if size.count == 2, win.frame.size != NSSize(width: size[0], height: size[1]) {
+                    win.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true)
+                    try? await Task.sleep(for: .seconds(1))
+                }
+                let wide = Int(win.frame.width * win.backingScaleFactor)
+                for _ in 0..<10 where image(win)?.width != wide { try? await Task.sleep(for: .seconds(0.5)) }
+                guard image(win)?.width == wide else { print("FAIL \(s.name): wrong size"); exit(1) }
                 if !NSApp.isActive { print("gray \(s.name): another app is in front") }
                 let ok = capture(win, to: URL(fileURLWithPath: dir).appendingPathComponent(s.name + ".png"))
                 print(ok ? "ok   \(s.name)" : "FAIL \(s.name)")
