@@ -20,6 +20,7 @@ enum Shots {
         ("covers", { $0.go(.covers) }),
         ("duplicates", { $0.go(.duplicates) }),
         ("sheet-edit", { $0.go(.albums); $0.editing = $0.library.first }),
+        ("sheet-song", { $0.go(.albums); $0.editingSong = $0.library.first?.tracks.first }),
         ("sheet-review", { $0.reviewing = $0.library.first { $0.pendingCount > 0 } }),
         ("sheet-add", { $0.go(.add); $0.showSync = true }),
         ("sheet-problem", { $0.go(.albums); $0.problem = .init(title: "Some songs weren't saved", note: "Saved 12 songs. These were left as they were:", lines: ["01 Song.flac: The USB link dropped.", "02 Song.flac: The USB link dropped."]) }),
@@ -51,7 +52,7 @@ enum Shots {
             if size.count == 2 { win.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true) }
             for _ in 0..<600 where !Demo.on && m.library.isEmpty { try? await Task.sleep(for: .seconds(0.1)) }
             for s in list {
-                m.showSync = false; m.editing = nil; m.reviewing = nil; m.problem = nil; m.confirmSave = nil; m.confirmDelete = []
+                m.showSync = false; m.editing = nil; m.editingSong = nil; m.reviewing = nil; m.problem = nil; m.confirmSave = nil; m.confirmDelete = []
                 try? await Task.sleep(for: .seconds(0.7))
                 s.set(m)
                 try? await Task.sleep(for: .seconds(1.8))

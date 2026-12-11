@@ -63,6 +63,7 @@ final class AppModel {
 
     // MARK: Pop-ups (all shown by ContentView)
     var editing: Album?
+    var editingSong: Track?
     var reviewing: Album?      // suggested fixes of one album
     var showSync = false
     var problem: Problem?
@@ -92,6 +93,7 @@ final class AppModel {
 
     func go(_ p: Page) { path = []; search = ""; page = p }
     func open(_ a: Album) { path.append(a.id) }
+    func owner(of t: Track) -> Album? { (library + incoming).first { $0.tracks.contains { $0.id == t.id } } }
     func album(_ id: Album.ID) -> Album? { library.first { $0.id == id } ?? incoming.first { $0.id == id } }
 
     func say(_ s: String) {

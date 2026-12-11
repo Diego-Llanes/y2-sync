@@ -85,3 +85,61 @@ struct EditSheet: View {
         if album.appliedCount > 0 { model.save([album]) }
     }
 }
+
+/// The tags of one song.
+struct SongEditSheet: View {
+    let model: AppModel
+    let album: Album
+    let track: Track
+    @Environment(\.dismiss) private var dismiss
+    @State private var typed: [Field: String] = [:]   // only fields the user changed
+
+    func text(_ f: Field) -> Binding<String> {
+        Binding(get: { typed[f] ?? track.value(f) }, set: { typed[f] = $0 == track.value(f) ? nil : $0 })
+    }
+    var onY2: Bool { track.remote != nil }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                Cover(album: album).frame(width: 64, height: 64)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.value(.title).isEmpty ? track.fileName : track.value(.title)).font(.title3.weight(.semibold)).lineLimit(1)
+                    Text(album.title).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(track.fileName).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        .help(track.remote?.path ?? track.url.path)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 20).padding(.top, 20)
+            Form {
+                Section {
+                    ForEach([Field.title, .artist, .album, .albumArtist, .genre, .date], id: \.self) { f in TextField(f.label, text: text(f)) }
+                    TextField("Track", text: text(.track))
+                    TextField("Disc", text: text(.disc))
+                } footer: {
+                    Text("Separate several artists or genres with a semicolon.").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
+            HStack {
+                Text(onY2 ? "Saves this song to your Y2." : "Saves this song's file on this Mac.").font(.callout).foregroundStyle(.secondary)
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Save") { save() }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent).disabled(!model.idle || typed.isEmpty)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 12)
+        }
+        .frame(width: 500, height: 540)
+    }
+
+    func save() {
+        let others = album.unsaved   // older changes to this album would be saved along
+        for (f, v) in typed { track.edit(f, v) }
+        dismiss()
+        guard album.unsaved else { return }
+        if others { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { model.askSave([album]) } }
+        else { model.save([album]) }
+    }
+}

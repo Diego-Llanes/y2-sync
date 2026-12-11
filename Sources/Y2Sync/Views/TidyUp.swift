@@ -324,11 +324,13 @@ struct DuplicatesPage: View {
                 if !twice.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Songs that are in this album twice").font(.callout.weight(.medium))
+                        Text("Want both? Give one a different title.").font(.callout).foregroundStyle(.secondary)
                         ForEach(twice) { t in
                             HStack {
                                 Text(t.value(.title).isEmpty ? t.fileName : t.value(.title)).lineLimit(1)
                                 Text(t.remote.map { ($0.path as NSString).lastPathComponent } ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                 Spacer()
+                                Button("Edit Info…") { model.editingSong = t }.controlSize(.small).disabled(!model.idle)
                                 Button("Delete…", role: .destructive) { model.askDelete([t]) }.controlSize(.small).disabled(!model.idle)
                             }
                         }

@@ -184,8 +184,9 @@ private struct TrackRow: View {
         .background(hover ? AnyShapeStyle(.quaternary.opacity(0.6)) : AnyShapeStyle(.clear), in: RoundedRectangle(cornerRadius: 6, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
+        .onTapGesture(count: 2) { if model.idle { model.editingSong = track } }
         .contextMenu {
-            Button("Edit Info…") { model.editing = album }.disabled(!model.idle)
+            Button("Edit Info…") { model.editingSong = track }.disabled(!model.idle)
             if onY2 {
                 Divider()
                 Button("Delete from Y2…", role: .destructive) { model.askDelete([track]) }.disabled(!model.idle)

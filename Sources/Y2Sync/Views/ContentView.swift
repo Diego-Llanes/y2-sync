@@ -47,6 +47,9 @@ struct ContentView: View {
         .onChange(of: model.idle) { model.deviceChanged() }
         .sheet(isPresented: $model.showSync) { SyncSheet(model: model) }
         .sheet(item: $model.editing) { EditSheet(model: model, album: $0) }
+        .sheet(item: $model.editingSong) { t in
+            if let a = model.owner(of: t) { SongEditSheet(model: model, album: a, track: t) }
+        }
         .sheet(item: $model.reviewing) { FixSheet(model: model, album: $0) }
         .sheet(item: $model.problem) { ProblemSheet(problem: $0) }
         .alert(saveTitle, isPresented: Binding(get: { model.confirmSave != nil }, set: { if !$0 { model.confirmSave = nil } })) {

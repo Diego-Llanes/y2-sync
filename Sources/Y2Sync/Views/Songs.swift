@@ -62,7 +62,8 @@ struct SongsPage: View {
             let hit = rows.filter { ids.contains($0.id) }
             if let first = hit.first {
                 Button("Show Album") { model.open(first.owner) }
-                Button("Edit Info…") { model.editing = first.owner }.disabled(!model.idle)
+                if hit.count == 1 { Button("Edit Song Info…") { model.editingSong = first.track }.disabled(!model.idle) }
+                Button("Edit Album Info…") { model.editing = first.owner }.disabled(!model.idle)
             }
             if hit.contains(where: { $0.track.remote != nil }) {
                 Divider()
@@ -71,7 +72,7 @@ struct SongsPage: View {
                 }.disabled(!model.idle)
             }
         } primaryAction: { ids in
-            if let r = rows.first(where: { ids.contains($0.id) }), model.idle { model.editing = r.owner }
+            if let r = rows.first(where: { ids.contains($0.id) }), model.idle { model.editingSong = r.track }
         }
         .onDeleteCommand {
             let hit = rows.filter { picked.contains($0.id) && $0.track.remote != nil }
