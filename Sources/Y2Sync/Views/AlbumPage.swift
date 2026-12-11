@@ -74,6 +74,8 @@ struct AlbumPage: View {
                 HStack(spacing: 8) {
                     Button("Edit Info") { model.editing = album }.disabled(!model.idle)
                     Menu {
+                        Button("Look Up Online…") { model.askLookup([album]) }.disabled(!model.idle || !album.canLookUp)
+                        Divider()
                         if onY2 {
                             Button("Delete from Y2…", role: .destructive) { model.askDelete(album.tracks) }.disabled(!model.idle)
                         } else {
@@ -94,6 +96,11 @@ struct AlbumPage: View {
                 note { Text(count(album.pendingCount, "suggested fix")).foregroundStyle(.secondary)
                     Button("Review…") { model.reviewing = album }.buttonStyle(.link) }
             }
+            if !album.gaps.isEmpty {
+                note { Text(album.gaps.joined(separator: " · ")).foregroundStyle(.secondary)
+                    if album.canLookUp { Button("Look Up Online…") { model.askLookup([album]) }.buttonStyle(.link).disabled(!model.idle) } }
+            }
+            if let s = album.lookupNote { note { Text(s).foregroundStyle(.secondary) } }
             if album.unsaved {
                 note { Text("Changes not saved yet").foregroundStyle(.secondary)
                     Button("Save…") { model.askSave([album]) }.buttonStyle(.link).disabled(!model.idle) }
@@ -109,7 +116,7 @@ struct AlbumPage: View {
                     note(symbol: "questionmark.circle") { Text("May already be on your Y2 as “\(f)”").foregroundStyle(.secondary) }
                 }
             }
-            ForEach(album.warnings, id: \.self) { w in
+            ForEach(album.warnings.filter { album.hasArt || !$0.hasPrefix("No cover") }, id: \.self) { w in
                 note(symbol: "exclamationmark.triangle", tint: .yellow) { Text(w).foregroundStyle(.secondary) }
             }
             if let e = album.artError {

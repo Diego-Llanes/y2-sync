@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p "${1:-docs/images}"
 out="$(cd "${1:-docs/images}" && pwd)"
-names=(albums album artists songs add fixes)
+names=(albums album artists songs add fixes found)
 only="$(IFS=,; echo "${names[*]}")"
 
 swift build -c release 2>&1 | tail -n 3

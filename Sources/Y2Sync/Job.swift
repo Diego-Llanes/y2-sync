@@ -31,7 +31,7 @@ final class Job: @unchecked Sendable {
         self.title = title; total = max(bytes, 1); itemTotal = items
         done = 0; self.items = 0; rate = 0; current = ""; running = true
     }
-    func cancel() { lock.withLock { stop = true }; current = "Stopping after this song…" }
+    func cancel() { lock.withLock { stop = true }; current = "Stopping…" }
     func name(_ s: String) { lock.withLock { wCurrent = s }; show(force: true) }
     /// `real` is false for bytes that were skipped, so they do not inflate the speed.
     func add(_ n: Int64, real: Bool = true) { lock.withLock { wDone += n; if real { wWork += n } }; show(force: false) }

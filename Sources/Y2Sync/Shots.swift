@@ -17,7 +17,10 @@ enum Shots {
         ("songs", { $0.go(.songs) }),
         ("add", { $0.go(.add) }),
         ("fixes", { $0.go(.fixes) }),
-        ("covers", { $0.go(.covers) }),
+        ("info", { $0.go(.info) }),
+        ("found", { $0.go(.info); if let a = $0.library.first(where: { !$0.hasArt }) { $0.askLookup([a]) } }),
+        ("found-all", { $0.go(.info); $0.askLookup($0.tidy(.info)) }),
+        ("alert-lookup", { $0.confirmLookup = $0.tidy(.info) }),
         ("duplicates", { $0.go(.duplicates) }),
         ("sheet-edit", { $0.go(.albums); $0.editing = $0.library.first }),
         ("sheet-song", { $0.go(.albums); $0.editingSong = $0.library.first?.tracks.first }),
@@ -43,7 +46,7 @@ enum Shots {
         if let l = arg("--look") { NSApp.appearance = NSAppearance(named: l == "dark" ? .darkAqua : .aqua) }
         let only = arg("--only").map { Set($0.split(separator: ",").map(String.init)) }
         // With a real library, only pages to look at: never pop-ups, which could change things.
-        let safe: Set<String> = ["albums", "album", "artists", "songs", "fixes", "covers", "duplicates"]
+        let safe: Set<String> = ["albums", "album", "artists", "songs", "fixes", "info", "duplicates"]
         let list = scenes.filter { (only?.contains($0.name) ?? true) && (Demo.on || safe.contains($0.name)) }
         let size = (arg("--size") ?? "1180x780").split(separator: "x").compactMap { Double($0) }
         Task { @MainActor in
@@ -52,10 +55,10 @@ enum Shots {
             if size.count == 2 { win.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true) }
             for _ in 0..<600 where !Demo.on && m.library.isEmpty { try? await Task.sleep(for: .seconds(0.1)) }
             for s in list {
-                m.showSync = false; m.editing = nil; m.editingSong = nil; m.reviewing = nil; m.problem = nil; m.confirmSave = nil; m.confirmDelete = []
+                m.showSync = false; m.editing = nil; m.editingSong = nil; m.reviewing = nil; m.problem = nil; m.confirmSave = nil; m.confirmDelete = []; m.confirmLookup = []
                 try? await Task.sleep(for: .seconds(0.7))
                 s.set(m)
-                try? await Task.sleep(for: .seconds(1.8))
+                try? await Task.sleep(for: .seconds(s.name.hasPrefix("found") ? 5 : 1.8))
                 // Buttons and window dots go gray when another app is in front.
                 for _ in 0..<20 where !NSApp.isActive {
                     NSApp.activate(ignoringOtherApps: true); NSRunningApplication.current.activate(options: [.activateAllWindows])

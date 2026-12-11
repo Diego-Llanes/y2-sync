@@ -161,6 +161,11 @@ enum Demo {
                 }
             }
         }
+        for a in library {
+            if a.title == "Long Division" { for t in a.tracks { t.tags.values[.date] = nil } }
+            if a.title == "Salt Flats" { for t in a.tracks { t.tags.values[.genre] = nil } }
+            if a.title == "Wax Hands" { for t in a.tracks.prefix(4) { t.tags.values[.date] = nil } }
+        }
         m.library = library
 
         let root = URL(fileURLWithPath: "/Users/demo/New Music")
@@ -186,6 +191,24 @@ enum Demo {
         }
         m.incoming = list
         m.incomingRoot = root
+    }
+
+    /// A pretend online lookup.
+    @MainActor static func lookUp(_ a: Album) async throws {
+        try await Task.sleep(for: .seconds(0.6))
+        let d = onY2.first { $0.title == a.title }
+        let m = Lookup.Match(release: .init(id: "", title: a.title), score: 0.97)
+        a.offer(m, group: .init(id: "", date: d.map { "\($0.year)" }, genres: d.map { [.init(name: $0.genre, count: 1)] }), songs: nil)
+        guard !a.hasArt else { return }
+        let jobs: [(DemoArt.Spec, String, String)] = [
+            (S(style: 5, pal: ["#1f2a30", "#d8c9a7", "#e0803a", "#000000", "#efe9da"], text: true), a.title, a.artist),
+            (S(style: 6, pal: ["#1f2a30", "#d8c9a7", "#e0803a", "#5b7a78", "#efe9da"]), a.title, a.artist),
+            (S(style: 8, pal: ["#efe9da", "#1f2a30", "#e0803a", "#5b7a78", "#1f2a30"], text: true), a.title, a.artist)]
+        a.foundCovers = DemoArt.renderAll(jobs).compactMap { img in
+            guard let img, let t = img.tiffRepresentation else { return nil }
+            return Lookup.Cover(data: t, image: img.scaled(to: 240))
+        }
+        a.coverPick = 0; a.coverTicked = true
     }
 
     private static func album(_ d: Def, onY2: Bool, id: inout UInt32, folderSuffix: String = "", root: URL? = nil) -> Album {

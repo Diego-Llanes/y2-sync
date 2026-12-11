@@ -60,7 +60,13 @@ struct ContentView: View {
             Button("Delete", role: .destructive) { model.doDelete() }
             Button("Cancel", role: .cancel) { model.confirmDelete = [] }
         } message: { Text(deleteMessage) }
+        .alert("Look up \(count(model.confirmLookup.count, "album")) online?", isPresented: Binding(get: { !model.confirmLookup.isEmpty }, set: { if !$0 { model.confirmLookup = [] } })) {
+            Button("Look Up") { model.doLookup() }
+            Button("Cancel", role: .cancel) { model.confirmLookup = [] }
+        } message: { Text(Self.lookupMessage) }
     }
+
+    static let lookupMessage = "This sends their artist and album names to MusicBrainz and the Cover Art Archive. Nothing changes until you save."
 
     @ViewBuilder var page: some View {
         switch model.page {
@@ -70,7 +76,7 @@ struct ContentView: View {
         case .artists: ArtistsPage(model: model)
         case .songs: SongsPage(model: model)
         case .fixes: FixesPage(model: model)
-        case .covers: MissingCoversPage(model: model)
+        case .info: MissingInfoPage(model: model)
         case .duplicates: DuplicatesPage(model: model)
         }
     }
@@ -82,7 +88,7 @@ struct ContentView: View {
         case .albums, .artists, .songs:
             guard !model.library.isEmpty else { return "" }
             return "\(count(model.library.count, "album")), \(count(model.library.reduce(0) { $0 + $1.tracks.count }, "song"))"
-        case .fixes, .covers, .duplicates:
+        case .fixes, .info, .duplicates:
             return count(model.tidy(model.page).count, "album")
         }
     }

@@ -221,7 +221,9 @@ enum DeviceLibrary {
                     Device.withProgress({ _, _ in started = true }) { cb, ctx in y2_put(art.path, folder, "cover.jpg", 1, again && started ? 1 : 0, cb, ctx) }
                 }
                 if rc == Y2_OK {
-                    try? FileManager.default.copyItem(at: art, to: a.folder.appendingPathComponent("cover.jpg"))
+                    let mine = a.folder.appendingPathComponent("cover.jpg") // this Mac's copy
+                    try? FileManager.default.removeItem(at: mine)
+                    try? FileManager.default.copyItem(at: art, to: mine)
                     r.art += 1
                 } else { r.failed.append("Cover for \(a.title): \(Link.error)") }
             }

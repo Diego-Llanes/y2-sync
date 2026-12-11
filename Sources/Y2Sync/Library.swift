@@ -12,6 +12,8 @@ struct Fix: Identifiable, Hashable {
     var enabled = true
     /// Accepted with "Apply". Only applied fixes show in previews and are sent.
     var applied = false
+    /// Found by an online lookup.
+    var online = false
 }
 
 @Observable
@@ -60,6 +62,12 @@ final class Album: Identifiable {
     var sidecarArt: URL?
     var droppedArt: URL?
     var artError: String?
+    /// Pictures found online, the one picked, and whether to use it.
+    var foundCovers: [Lookup.Cover] = []
+    var coverPick = 0
+    var coverTicked = true
+    /// How the last online lookup went, if it found nothing.
+    var lookupNote: String?
     var warnings: [String] = []
     var include = true
     /// Folder on the SD card, for albums read from the Y2.
@@ -88,16 +96,18 @@ final class Album: Identifiable {
     var genres: String { tracks.first?.value(.genre) ?? "" }
     var size: Int64 { tracks.reduce(0) { $0 + $1.size } + (artFile.flatMap { fileSize($0) } ?? 0) }
     var appliedCount: Int { tracks.reduce(0) { $0 + $1.fixes.filter(\.applied).count } }
-    var pendingCount: Int { tracks.reduce(0) { $0 + $1.fixes.filter { !$0.applied }.count } }
-    var checkedPendingCount: Int { tracks.reduce(0) { $0 + $1.fixes.filter { !$0.applied && $0.enabled }.count } }
+    var pendingCount: Int { tracks.reduce(0) { $0 + $1.fixes.filter { !$0.applied }.count } + (coverPending ? 1 : 0) }
+    var checkedPendingCount: Int { tracks.reduce(0) { $0 + $1.fixes.filter { !$0.applied && $0.enabled }.count } + (coverPending && coverTicked ? 1 : 0) }
 
     /// Accepts every ticked suggestion.
     func applyChecked() {
         for t in tracks { for i in t.fixes.indices where t.fixes[i].enabled { t.fixes[i].applied = true } }
+        if coverPending, coverTicked { setDroppedArt(ArtDrop.save(foundCovers[coverPick].data)) }
         warnings = Rules.warnings(self)
     }
-    /// Puts every applied fix back to a suggestion.
+    /// Puts every applied fix back to a suggestion, and the old cover back.
     func undoApplied() {
+        if droppedArt != nil { droppedArt = nil; thumbnail = nil; loadThumbnail() }
         for t in tracks { for i in t.fixes.indices { t.fixes[i].applied = false } }
         warnings = Rules.warnings(self)
     }

@@ -115,6 +115,39 @@ enum Main {
             for t in a.tracks { print(t.fileName, TagIO.read(t.url)?.joined(.album) ?? "?", TagIO.read(t.url)?.joined(.artist) ?? "?") }
             return
         }
+        if args.count >= 3, args[1] == "--test-lookup-save" {
+            // Test mode: look up and save every album in the folder args[2] the way the window does. Use a throwaway folder.
+            let m = AppModel.shared
+            func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.3)); while !m.idle { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } }
+            m.open(URL(fileURLWithPath: args[2])); wait()
+            for a in m.incoming { print("\(a.artist) - \(a.title): \(a.gaps)") }
+            m.confirmLookup = m.incoming.filter(\.canLookUp); m.doLookup(); wait()
+            m.askSave(m.incoming, applying: true); print("asks first: \(m.confirmSave.map { "\($0.songs) songs, \($0.covers) covers" } ?? "no")")
+            m.doSave(); wait()
+            print("status: \(m.status ?? "-"), problem: \(m.problem?.lines.joined(separator: "; ") ?? "none")")
+            for a in m.incoming {
+                print("now \(a.artist) - \(a.title): \(a.gaps) unsaved \(a.unsaved)")
+                for t in a.tracks { let g = TagIO.read(t.url)!; print("  ", t.fileName, Field.allCases.map { "\($0.label)=\(g.joined($0))" }) }
+            }
+            return
+        }
+        if args.count >= 5, args[1] == "--test-lookup" {
+            // Test mode: look up artist args[2], album args[3] with args[4] songs. Songs are nameless, so everything is suggested.
+            let tracks = (1...(Int(args[4]) ?? 1)).map { n -> Track in
+                var t = TagSet(); t.values = [.artist: [args[2]], .album: [args[3]], .track: ["\(n)"]]
+                return Track(url: URL(fileURLWithPath: "/none/\(n).mp3"), size: 0, tags: t)
+            }
+            let a = Album(folder: URL(fileURLWithPath: "/none"), tracks: tracks)
+            var done = false
+            Task { @MainActor in
+                do { try await Lookup.run(a, covers: true) } catch { print("error: \(error.localizedDescription)") }
+                done = true
+            }
+            while !done { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            print("gaps: \(a.gaps)\ncovers: \(a.foundCovers.map(\.data.count)) ticked \(a.coverTicked), note: \(a.lookupNote ?? "-")")
+            for t in tracks { print(t.fileName, t.fixes.map { "\($0.enabled ? "[x]" : "[ ]") \($0.field.label)=\($0.new)" }, t.fixes.first?.reason ?? "") }
+            return
+        }
         if args.count >= 3, args[1] == "--test-artdrop" {
             // Test mode: feed fake drops of a file, image data and a web link.
             let file = URL(fileURLWithPath: args[2])

@@ -55,7 +55,8 @@ Plug in your Y2 and your music is there: browse it, add to it, and keep it tidy.
 
 **Tidying up**
 - Suggests fixes for tags that Reborn shows badly. You pick which ones to use.
-- Finds missing covers, and albums you have twice.
+- Spots missing covers, years, titles and genres. When you ask, it looks them up online and you choose what to use.
+- Finds albums and songs you have twice.
 
 <p align="center">
   <picture>
@@ -63,6 +64,14 @@ Plug in your Y2 and your music is there: browse it, add to it, and keep it tidy.
     <img src="docs/images/fixes-light.png" alt="Suggested fixes, with old and new values side by side" width="100%">
   </picture>
   <br><em>Suggested fixes</em>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/found-dark.png">
+    <img src="docs/images/found-light.png" alt="Covers and a year found online for one album, ready to tick" width="100%">
+  </picture>
+  <br><em>Found online</em>
 </p>
 
 ## Install
@@ -85,6 +94,7 @@ open "Y2 Sync.app"
 | Edit an album | Open it → **Edit Info** → **Save** |
 | Add a cover | Drag a picture onto an album, open the album, then **Save…** |
 | Fix tags | **Suggested Fixes** → tick what you want → **Apply and Save…** |
+| Find covers and missing info | **Missing Info** → tick albums → **Look Up Online…**, then pick what to save |
 | Remove a duplicate | **Duplicates** → **Delete…** on the copy you don't want |
 
 Afterward, let Reborn scan its library again so it shows the changes.
@@ -109,6 +119,8 @@ It leaves real band names alone: `Simon & Garfunkel` stays whole.
 - **Nothing is deleted without asking.** Once you say yes, though, it's gone for good.
 - **A loose cable is fine.** If the connection drops, it reconnects and carries on with the same song.
 - **Files on your Mac** change only when you save edits to them.
+- **Nothing goes online unless you ask.** A lookup sends artist and album names to [MusicBrainz](https://musicbrainz.org) and the
+  [Cover Art Archive](https://coverartarchive.org), and only suggests changes.
 
 > [!TIP]
 > This is a young app, tested on one Y2. As with any music player, keep a copy of songs you can't replace.

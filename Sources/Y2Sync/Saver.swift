@@ -147,10 +147,10 @@ extension Album {
             for i in t.fixes.indices where old.contains(where: { $0.field == t.fixes[i].field && $0.new == t.fixes[i].new }) { t.fixes[i].applied = true }
         }
         if droppedArt != nil, FileManager.default.fileExists(atPath: folder.appendingPathComponent("cover.jpg").path) {
-            sidecarArt = folder.appendingPathComponent("cover.jpg"); droppedArt = nil
+            sidecarArt = folder.appendingPathComponent("cover.jpg"); droppedArt = nil; foundCovers = []
         }
         for (t, old) in zip(tracks, kept) {
-            for f in old where f.reason == Track.byHand && t.tags.joined(f.field) != f.new {
+            for f in old where (f.reason == Track.byHand || f.online) && t.tags.joined(f.field) != f.new {
                 t.fixes.removeAll { $0.field == f.field }; t.fixes.append(f)
             }
         }

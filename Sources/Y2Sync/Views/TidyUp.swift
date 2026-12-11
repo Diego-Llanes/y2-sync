@@ -16,7 +16,7 @@ extension Album {
         } }
         return order.compactMap { map[$0] }
     }
-    func setTicks(_ on: Bool) { for t in tracks { for i in t.fixes.indices where !t.fixes[i].applied { t.fixes[i].enabled = on } } }
+    func setTicks(_ on: Bool) { coverTicked = on; for t in tracks { for i in t.fixes.indices where !t.fixes[i].applied { t.fixes[i].enabled = on } } }
 }
 
 private func shown(_ s: String) -> String { s.isEmpty ? "(empty)" : s.replacingOccurrences(of: ";", with: ", ") }
@@ -102,6 +102,10 @@ struct FixesView: View {
             Menu("Select") {
                 Button("All") { albums.forEach { $0.setTicks(true) } }
                 Button("None") { albums.forEach { $0.setTicks(false) } }
+                if albums.contains(where: \.hasOnlineFixes) {
+                    Divider()
+                    Button("Remove Online Suggestions") { albums.forEach { $0.forgetOnline() } }
+                }
             }
             .menuStyle(.borderlessButton).fixedSize().disabled(albums.isEmpty)
         }
@@ -148,6 +152,7 @@ private struct FixAlbumSection: View {
     var body: some View {
         let pending = album.groupedFixes(applied: false), applied = album.groupedFixes(applied: true)
         Section {
+            if album.coverPending { CoverRow(album: album) }
             ForEach(pending, id: \.key) { g in FixGroupRow(group: g, album: album) }
             ForEach(applied, id: \.key) { g in FixGroupRow(group: g, album: album, applied: true) }
         } header: {
@@ -159,7 +164,7 @@ private struct FixAlbumSection: View {
                 }
                 Spacer()
                 Text(status).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                if !applied.isEmpty {
+                if album.unsaved {
                     Button("Undo") { withAnimation { album.undoApplied() } }.controlSize(.small)
                     if onY2 { Button("Save…", action: save).controlSize(.small).disabled(!model.idle) }
                 }
@@ -173,6 +178,7 @@ private struct FixAlbumSection: View {
         var p: [String] = []
         if album.pendingCount > 0 { p.append(count(album.pendingCount, "fix")) }
         if album.appliedCount > 0 { p.append("\(album.appliedCount) applied") }
+        if album.droppedArt != nil { p.append("new cover") }
         return p.joined(separator: " · ")
     }
 }
@@ -198,77 +204,111 @@ struct FixSheet: View {
     }
 }
 
-struct MissingCoversPage: View {
+/// Albums with something missing. Tick some and look them up online; what is found becomes suggested fixes.
+struct MissingInfoPage: View {
     @Bindable var model: AppModel
-    var ready: [Album] { model.library.filter { $0.droppedArt != nil } }
+    @State private var off = Set<Album.ID>()
 
     var body: some View {
-        let albums = model.found(model.tidy(.covers)).filter { $0.droppedArt == nil }, ready = ready
-        if albums.isEmpty && ready.isEmpty {
-            ContentUnavailableView("No missing covers", systemImage: "photo", description: Text("Every album on your Y2 has a cover."))
+        let albums = model.found(model.tidy(.info))
+        let chosen = albums.filter { $0.canLookUp && !off.contains($0.id) }
+        if albums.isEmpty {
+            ContentUnavailableView("Nothing missing", systemImage: "checkmark.circle", description: Text("Every album on your Y2 has a cover and its details."))
         } else {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    if !albums.isEmpty {
-                        Text("Drag a picture onto an album, from Finder or a web page.").font(.callout).foregroundStyle(.secondary)
-                    }
-                    if !ready.isEmpty { readyBox(ready) }
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: Style.tile), spacing: 20, alignment: .top)], alignment: .leading, spacing: 20) {
-                        ForEach(albums) { a in CoverDropTile(album: a) }
-                    }
-                }
-                .padding(Style.gap)
-            }
-        }
-    }
-
-    func readyBox(_ list: [Album]) -> some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
                 HStack {
+                    Text("Tick the albums to look up, or drop a picture on one to set its cover.").font(.callout).foregroundStyle(.secondary)
+                    Spacer()
+                    Menu("Select") {
+                        Button("All") { off.subtract(albums.map(\.id)) }
+                        Button("None") { off.formUnion(albums.map(\.id)) }
+                    }
+                    .menuStyle(.borderlessButton).fixedSize()
+                }
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                Divider()
+                List(albums) { a in
+                    MissingInfoRow(model: model, album: a, on: Binding(get: { a.canLookUp && !off.contains(a.id) }, set: { if $0 { off.remove(a.id) } else { off.insert(a.id) } }))
+                }
+                .listStyle(.inset)
+                Divider()
+                HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Ready to save").font(.headline)
-                        Text("\(count(list.count, "new cover")). Not on your Y2 yet.").font(.callout).foregroundStyle(.secondary)
+                        Text("\(count(chosen.count, "album")) ticked").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                        Text("Sends artist and album names to MusicBrainz and the Cover Art Archive.").font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     }
                     Spacer()
-                    Button("Save Covers…") { model.askSave(list) }
-                        .buttonStyle(.borderedProminent).disabled(!model.idle)
-                        .help("Write the new covers to your Y2")
+                    Button("Look Up Online…") { model.askLookup(chosen) }
+                        .buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!model.idle || chosen.isEmpty)
+                        .help("Find what's missing. You choose what to use before anything is saved")
                 }
-                .padding(.bottom, 10)
-                ForEach(list) { a in
-                    Divider()
-                    HStack(spacing: 12) {
-                        Cover(album: a, corner: 4).frame(width: 36, height: 36)
-                        Text(a.title).lineLimit(1)
-                        Text(a.artist).foregroundStyle(.secondary).lineLimit(1)
-                        Spacer()
-                    }
-                    .padding(.vertical, 6).help("\(a.title), \(a.artist)")
-                }
+                .padding(.horizontal, 20).padding(.vertical, 12)
+                .background(.bar)
             }
-            .padding(6)
         }
     }
 }
 
-private struct CoverDropTile: View {
+private struct MissingInfoRow: View {
+    let model: AppModel
     let album: Album
+    @Binding var on: Bool
     @State private var hover = false
+
+    var line: String {
+        var p = album.gaps
+        if album.droppedArt != nil { p.append("New cover, not saved yet") }
+        if !album.canLookUp { p.append("Needs an artist and album name first") }
+        else if let s = album.lookupNote { p.append(s) }
+        return p.joined(separator: " · ")
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Cover(album: album)
-                .overlay {
-                    RoundedRectangle(cornerRadius: Style.corner, style: .continuous)
-                        .strokeBorder(Color.accentColor, lineWidth: hover ? 3 : 0)
-                }
-            Text(album.title).font(.callout.weight(.medium)).lineLimit(1)
-            Text(album.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            if let e = album.artError { Text(e).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+        HStack(spacing: 12) {
+            Toggle("Look up \(album.title)", isOn: $on).labelsHidden().toggleStyle(.checkbox).disabled(!album.canLookUp)
+            Cover(album: album, corner: 4).frame(width: 44, height: 44)
+                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(Color.accentColor, lineWidth: hover ? 3 : 0) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(album.title).lineLimit(1)
+                Text(album.artist).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(line).font(.callout).foregroundStyle(.secondary).lineLimit(2).multilineTextAlignment(.trailing).help(line)
+            if album.hasOnlineFixes { Button("Review…") { model.reviewing = album }.controlSize(.small) }
+            else if album.droppedArt != nil { Button("Save…") { model.askSave([album]) }.controlSize(.small).disabled(!model.idle) }
+            else { Button("Edit Info…") { model.editing = album }.controlSize(.small).disabled(!model.idle) }
         }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
         .coverDrop(album, hover: $hover)
-        .help("Drop a picture here for \(album.title)")
-        .accessibilityElement(children: .combine)
+        .contextMenu {
+            Button("Open") { model.open(album) }
+            Button("Look Up Online…") { model.askLookup([album]) }.disabled(!model.idle || !album.canLookUp)
+        }
+    }
+}
+
+/// Covers found online: tick to use one, click to pick which.
+private struct CoverRow: View {
+    @Bindable var album: Album
+    var body: some View {
+        HStack(alignment: .center, spacing: 12) {
+            Toggle("Use this cover", isOn: $album.coverTicked).labelsHidden().toggleStyle(.checkbox).frame(width: 18)
+            Text("Cover").font(.caption).foregroundStyle(.secondary).frame(width: 84, alignment: .leading)
+            Cover(album: album, corner: 4).frame(width: 72, height: 72)
+            Image(systemName: "arrow.right").font(.caption2).foregroundStyle(.secondary)
+            ForEach(album.foundCovers.indices, id: \.self) { i in
+                Button { album.coverPick = i; album.coverTicked = true } label: {
+                    Image(nsImage: album.foundCovers[i].image).resizable().frame(width: 72, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        .overlay { RoundedRectangle(cornerRadius: 4, style: .continuous).strokeBorder(Color.accentColor, lineWidth: i == album.coverPick && album.coverTicked ? 3 : 0) }
+                }
+                .buttonStyle(.plain).help("Use this cover").accessibilityLabel("Cover \(i + 1)")
+            }
+            Spacer(minLength: 0)
+            Text("Cover Art Archive").font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
     }
 }
 

@@ -2,12 +2,11 @@ import SwiftUI
 
 struct AddMusicPage: View {
     @Bindable var model: AppModel
-    @State private var showFixes = false
 
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) { if model.incomingRoot != nil, !model.scanningFolder { actionBar } }
-            .sheet(isPresented: $showFixes) { IncomingFixesSheet(model: model) }
+            .sheet(isPresented: $model.showIncomingFixes) { IncomingFixesSheet(model: model) }
     }
 
     @ViewBuilder var content: some View {
@@ -50,6 +49,8 @@ struct AddMusicPage: View {
     }
 
     // MARK: Bottom bar
+    /// Ticked albums with something missing.
+    var gaps: [Album] { model.chosen.filter { !$0.gaps.isEmpty && $0.canLookUp } }
     var needsReview: Bool { model.incoming.contains { $0.pendingCount > 0 } }
     var songs: Int { model.chosen.reduce(0) { $0 + $1.tracks.count } }
 
@@ -69,8 +70,13 @@ struct AddMusicPage: View {
                 }
                 .menuStyle(.button).fixedSize()
             }
-            Button("Close Folder") { model.closeFolder() }.buttonStyle(.borderless).disabled(!model.idle)
-            if needsReview { Button("Review Fixes…") { showFixes = true } }
+            Menu {
+                Button("Look Up Missing Info…") { model.askLookup(gaps) }.disabled(gaps.isEmpty)
+                Divider()
+                Button("Close Folder") { model.closeFolder() }
+            } label: { Label("More", systemImage: "ellipsis") }
+                .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("More actions").disabled(!model.idle)
+            if needsReview { Button("Review Fixes…") { model.showIncomingFixes = true } }
             Spacer(minLength: 8)
             if model.device.state == .ready {
                 if !model.incoming.isEmpty {
@@ -122,6 +128,7 @@ private struct IncomingTile: View {
         .contextMenu {
             Button("Open") { model.open(album) }
             Button("Edit Info…") { model.editing = album }
+            Button("Look Up Online…") { model.askLookup([album]) }.disabled(!model.idle || !album.canLookUp)
             if album.pendingCount > 0 { Button("Review Fixes…") { model.reviewing = album } }
             Divider()
             Button(album.include ? "Don't Add" : "Add") { album.include.toggle() }

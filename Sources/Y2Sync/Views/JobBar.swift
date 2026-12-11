@@ -17,7 +17,7 @@ struct JobBar: View {
                 if canStop {
                     Button { job.cancel() } label: { Label("Stop", systemImage: "xmark.circle.fill") }
                         .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
-                        .disabled(job.cancelRequested).help("Stop after this song")
+                        .disabled(job.cancelRequested).help("Stop after this one")
                 }
             }
             ProgressView(value: job.fraction).controlSize(.small)

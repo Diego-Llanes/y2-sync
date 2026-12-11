@@ -59,6 +59,7 @@ struct AlbumTile: View {
         .contextMenu {
             Button("Open") { model.open(album) }
             Button("Edit Info…") { model.editing = album }.disabled(!model.idle)
+            Button("Look Up Online…") { model.askLookup([album]) }.disabled(!model.idle || !album.canLookUp)
             Divider()
             Button("Delete from Y2…", role: .destructive) { model.askDelete(album.tracks) }.disabled(!model.idle)
         }

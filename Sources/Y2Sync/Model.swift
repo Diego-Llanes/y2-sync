@@ -4,10 +4,10 @@ import Y2MTP
 
 /// The places in the sidebar.
 enum Page: String, Hashable, CaseIterable {
-    case albums, artists, songs, add, fixes, covers, duplicates
+    case albums, artists, songs, add, fixes, info, duplicates
 
     static let library: [Page] = [.albums, .artists, .songs]
-    static let tidy: [Page] = [.fixes, .covers, .duplicates]
+    static let tidy: [Page] = [.fixes, .info, .duplicates]
 
     var title: String {
         switch self {
@@ -16,7 +16,7 @@ enum Page: String, Hashable, CaseIterable {
         case .songs: "Songs"
         case .add: "Add Music"
         case .fixes: "Suggested Fixes"
-        case .covers: "Missing Covers"
+        case .info: "Missing Info"
         case .duplicates: "Duplicates"
         }
     }
@@ -27,7 +27,7 @@ enum Page: String, Hashable, CaseIterable {
         case .songs: "music.note"
         case .add: "plus.square.on.square"
         case .fixes: "wand.and.sparkles"
-        case .covers: "photo"
+        case .info: "questionmark.square.dashed"
         case .duplicates: "doc.on.doc"
         }
     }
@@ -69,6 +69,8 @@ final class AppModel {
     var problem: Problem?
     var confirmSave: SaveRequest?
     var confirmDelete: [Track] = []
+    var confirmLookup: [Album] = []
+    var showIncomingFixes = false
     /// A short line that fades away, such as "Saved 12 songs".
     private(set) var status: String?
     @ObservationIgnored private var statusTimer: Timer?
@@ -82,7 +84,7 @@ final class AppModel {
         var songs: Int {
             albums.reduce(0) { $0 + $1.tracks.filter { t in t.fixes.contains { $0.applied || (apply && $0.enabled) } }.count }
         }
-        var covers: Int { albums.filter { $0.droppedArt != nil }.count }
+        var covers: Int { albums.filter { $0.droppedArt != nil || (apply && $0.coverPending && $0.coverTicked) }.count }
     }
 
     private init() { let j = Job(); job = j; syncer = Syncer(job: j) }
@@ -113,7 +115,7 @@ final class AppModel {
     func tidy(_ p: Page) -> [Album] {
         switch p {
         case .fixes: library.filter { $0.pendingCount > 0 || $0.unsaved }
-        case .covers: library.filter { !$0.hasArt || $0.droppedArt != nil } // a new cover stays until it is saved
+        case .info: library.filter { !$0.gaps.isEmpty || $0.droppedArt != nil } // a new cover stays until it is saved
         case .duplicates: library.filter { !$0.copies.isEmpty || $0.tracks.contains(where: \.repeated) }
             .sorted { plain($0.title) < plain($1.title) } // copies side by side
         default: library
@@ -173,13 +175,15 @@ final class AppModel {
 
     /// Carries edits that are not saved yet over to a fresh reading of the same songs.
     private func keepEdits(from old: [Album], in new: [Album]) {
-        var edits: [String: [Fix]] = [:], art: [String: URL] = [:]
+        var edits: [String: [Fix]] = [:], art: [String: URL] = [:], found: [String: Album] = [:]
         for a in old {
             if let d = a.droppedArt, let f = a.remoteFolder { art[f + "|" + a.tags] = d }
-            for t in a.tracks { if let p = t.remote?.path { edits[p] = t.fixes.filter(\.applied) } }
+            for t in a.tracks { if let p = t.remote?.path { edits[p] = t.fixes.filter { $0.applied || $0.online } } }
+            if !a.foundCovers.isEmpty, let f = a.remoteFolder { found[f + "|" + a.tags] = a }
         }
         for a in new {
             if let f = a.remoteFolder, let d = art[f + "|" + a.tags] { a.droppedArt = d }
+            if let f = a.remoteFolder, let o = found[f + "|" + a.tags] { a.foundCovers = o.foundCovers; a.coverPick = o.coverPick; a.coverTicked = o.coverTicked }
             for t in a.tracks {
                 for e in edits[t.remote?.path ?? ""] ?? [] {
                     t.fixes.removeAll { $0.field == e.field }
@@ -225,6 +229,45 @@ final class AppModel {
             s.finished = false
             if s.failed == 0 { say("Added \(count(s.sent, "song")) to your Y2") }
             else { problem = Problem(title: "Some songs weren't added", note: "\(count(s.sent, "song")) added. These were not:", lines: s.log.filter { $0.ok == false }.map(\.text)) }
+        }
+    }
+
+    // MARK: Looking up online
+    /// Asks before the first lookup ever; later clicks go straight on.
+    func askLookup(_ list: [Album]) {
+        let list = list.filter(\.canLookUp)
+        guard idle, !list.isEmpty else { return }
+        if Demo.on || UserDefaults.standard.bool(forKey: "lookupOK") { lookUp(list) } else { confirmLookup = list }
+    }
+    func doLookup() {
+        let list = confirmLookup; confirmLookup = []
+        UserDefaults.standard.set(true, forKey: "lookupOK")
+        lookUp(list)
+    }
+    /// Only makes suggestions; changes no files.
+    private func lookUp(_ list: [Album]) {
+        guard idle, !list.isEmpty else { return }
+        job.begin("Looking up online", bytes: Int64(list.count), items: list.count, showSpeed: false)
+        Task { @MainActor in
+            var trouble: [String] = [], inARow = 0
+            for a in list where !job.cancelRequested && inARow < 2 {
+                job.name(a.title)
+                do {
+                    if Demo.on { try await Demo.lookUp(a) } else { try await Lookup.run(a, covers: list.count == 1 || !a.hasArt) }
+                    inARow = 0
+                } catch { inARow += 1; trouble.append("\(a.title): \(error.localizedDescription)") }
+                job.add(1); job.itemDone()
+            }
+            job.finish()
+            let hits = list.filter(\.hasOnlineFixes)
+            if !trouble.isEmpty {
+                problem = Problem(title: "Couldn't look up everything", note: hits.isEmpty ? "" : "Found suggestions for \(count(hits.count, "album")). These had trouble:", lines: trouble)
+            } else if hits.isEmpty { say("Nothing new found online") }
+            else if list.count == 1 { reviewing = hits[0] }
+            else {
+                if page == .info { go(.fixes) } else if page == .add, hits[0].remoteFolder == nil { showIncomingFixes = true }
+                say("Found suggestions for \(count(hits.count, "album"))")
+            }
         }
     }
 
