@@ -68,7 +68,7 @@ struct AlbumPage: View {
                 Text(album.title).font(.largeTitle.bold()).lineLimit(2).help(album.title)
                 Text(album.artist).font(.title3).foregroundStyle(.secondary).lineLimit(1)
                 Text(details).foregroundStyle(.secondary).monospacedDigit().lineLimit(2)
-                    .help(onY2 ? "SD Card/Music/" + (album.remoteFolder ?? "") : album.folder.path)
+                    .help(onY2 ? "SD Card/" + (album.remoteFolder ?? "") : album.folder.path)
                     .padding(.top, 2)
                 Spacer(minLength: 12)
                 HStack(spacing: 8) {
@@ -91,7 +91,7 @@ struct AlbumPage: View {
     @ViewBuilder private var notes: some View {
         let lines = VStack(alignment: .leading, spacing: 6) {
             if album.pendingCount > 0 {
-                note { Text(count(album.pendingCount, "suggested fix")).foregroundStyle(.secondary)
+                note { Text(album.pendingCount == 1 ? "1 suggested fix" : "\(album.pendingCount) suggested fixes").foregroundStyle(.secondary)
                     Button("Review…") { model.reviewing = album }.buttonStyle(.link) }
             }
             if album.unsaved {
@@ -166,7 +166,7 @@ private struct TrackRow: View {
         let artist = track.value(.artist).replacingOccurrences(of: ";", with: ", ")
         let same = plain(artist) == plain(album.artist.replacingOccurrences(of: ";", with: ", "))
         HStack(spacing: 12) {
-            Text(track.tags.trackNumber > 0 ? "\(track.tags.trackNumber)" : "")
+            Text(track.value(.track).split(separator: "/").first.map(String.init) ?? "")
                 .foregroundStyle(.secondary).monospacedDigit().frame(width: 28, alignment: .trailing)
             Text(title).lineLimit(1).help(title)
             if !artist.isEmpty, !same {

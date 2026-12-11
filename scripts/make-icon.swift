@@ -1,3 +1,4 @@
+import SwiftUI
 // Draws the Y2 Sync app icon with CoreGraphics.
 // Usage: swift scripts/make-icon.swift <outfolder> [--readme <png path>]
 import Foundation
@@ -15,20 +16,8 @@ func grad(_ stops: [(UInt32, CGFloat)]) -> CGGradient {
 func rrect(_ r: CGRect, _ radius: CGFloat) -> CGPath {
     CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
 }
-/// Superellipse approximating Apple's continuous-corner tile.
-func squircle(_ r: CGRect, n: CGFloat = 5) -> CGPath {
-    let p = CGMutablePath()
-    let steps = 360
-    for i in 0...steps {
-        let t = CGFloat(i) / CGFloat(steps) * 2 * .pi
-        let c = cos(t), s = sin(t)
-        let x = r.midX + r.width / 2 * (c < 0 ? -1 : 1) * pow(abs(c), 2 / n)
-        let y = r.midY + r.height / 2 * (s < 0 ? -1 : 1) * pow(abs(s), 2 / n)
-        i == 0 ? p.move(to: CGPoint(x: x, y: y)) : p.addLine(to: CGPoint(x: x, y: y))
-    }
-    p.closeSubpath()
-    return p
-}
+/// Apple's tile shape: rounded corners that ease into straight sides.
+func squircle(_ r: CGRect) -> CGPath { Path(roundedRect: r, cornerRadius: r.width * 0.2237, style: .continuous).cgPath }
 func fill(_ c: CGContext, _ path: CGPath, _ g: CGGradient, from: CGPoint, to: CGPoint) {
     c.saveGState(); c.addPath(path); c.clip()
     c.drawLinearGradient(g, start: from, end: to, options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
