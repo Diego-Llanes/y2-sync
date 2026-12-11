@@ -5,7 +5,7 @@ import CryptoKit
 /// Sends artist and album names, nothing else. What it finds is only suggested: see `Album.offer`.
 enum Lookup {
     /// MusicBrainz wants every request to say which app it is from and where to find its makers.
-    static let agent = "Y2Sync/0.2 ( https://github.com/Diego-Llanes/y2-sync )"
+    static let agent = "Y2Sync/\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.2.0") ( https://github.com/Diego-Llanes/y2-sync )"
 
     // MARK: What the databases send
     struct Search: Decodable { var releases: [Release]? }

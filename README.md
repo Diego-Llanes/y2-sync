@@ -10,6 +10,10 @@
 </p>
 
 <p align="center">
+  <a href="https://diego-llanes.github.io/y2-sync/">Website</a> · <a href="#install">Install</a> · <a href="CHANGELOG.md">What's new</a>
+</p>
+
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/albums-dark.png">
     <img src="docs/images/albums-light.png" alt="Every album on the Y2, shown as a grid of covers" width="100%">
@@ -18,7 +22,22 @@
 
 Plug in your Y2 and your music is there: browse it, add to it, and keep it tidy.
 
-## What it does
+## Features
+
+| | |
+| --- | --- |
+| **Browse** | Albums, artists and songs on your Y2, with covers and search |
+| **Add music** | Drop in a folder, tick albums, send them. Skips what's already there |
+| **Edit** | Titles, artists, genres, years and covers, for an album or one song |
+| **Fix tags** | Finds tags that Reborn shows badly and suggests better ones |
+| **Find covers and info** | Spots what's missing and, when you ask, looks it up online |
+| **Find duplicates** | Albums and songs you have twice |
+| **Delete** | Songs and albums, after asking |
+| **Keep going** | A dropped USB connection picks up where it left off |
+| **Check everything** | Songs are read back from the Y2 to be sure they arrived whole |
+| **Back up** | Can keep a copy on your Mac of every song before it changes |
+
+## A closer look
 
 **Your library**
 - Browse by album, artist or song, and search it all.
@@ -76,7 +95,17 @@ Plug in your Y2 and your music is there: browse it, add to it, and keep it tidy.
 
 ## Install
 
-You need a Mac with macOS 14 or later, Xcode's command line tools and [Homebrew](https://brew.sh).
+You need macOS 14 or later and [Homebrew](https://brew.sh).
+
+```sh
+brew install diego-llanes/tap/y2-sync
+y2-sync
+```
+
+Homebrew builds it on your Mac, which takes a minute or two.
+
+<details>
+<summary>Build it yourself</summary>
 
 ```sh
 brew install libmtp taglib pkgconf ffmpeg
@@ -85,6 +114,8 @@ cd y2-sync
 ./build-app.sh
 open "Y2 Sync.app"
 ```
+
+</details>
 
 ## Use
 
@@ -149,3 +180,7 @@ Good to know: the app force-quits `ptpcamerad`, a macOS camera helper that grabs
 itself. Checking that a fix left the audio alone needs `ffmpeg`, and is skipped without it.
 
 Not affiliated with Innioasis, Y2Linux or Reborn. The music in the pictures is made up.
+
+## License
+
+[MIT](LICENSE)

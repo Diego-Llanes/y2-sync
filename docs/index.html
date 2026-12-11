@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Y2 Sync: your music library, on your Y2</title>
+<meta name="description" content="A free Mac app that puts music on an Innioasis Y2 running Reborn and keeps the library tidy.">
+<meta name="theme-color" content="#050609">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://diego-llanes.github.io/y2-sync/">
+<link rel="icon" href="site/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="site/touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Y2 Sync">
+<meta property="og:title" content="Y2 Sync: your music library, on your Y2">
+<meta property="og:description" content="A free Mac app that puts music on an Innioasis Y2 running Reborn and keeps the library tidy.">
+<meta property="og:url" content="https://diego-llanes.github.io/y2-sync/">
+<meta property="og:image" content="https://diego-llanes.github.io/y2-sync/site/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Y2 Sync showing a grid of album covers">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#main"><img src="site/icon.webp" alt="" width="30" height="30">Y2 Sync</a>
+    <nav aria-label="Main">
+      <a class="quiet" href="#features">What it does</a>
+      <a class="quiet" href="https://github.com/Diego-Llanes/y2-sync">GitHub</a>
+      <a class="btn small" href="#install">Install</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+
+<section class="hero">
+  <div class="wrap">
+    <div class="pitch">
+      <p class="eyebrow">Y2 Sync for Mac</p>
+      <h1>Your music library, <span>on your Y2.</span></h1>
+      <p class="lead">Plug in your Innioasis Y2 and your music is there. Browse it, add to it and keep it tidy. It’s free, and made for players running Reborn.</p>
+      <div class="cmd"><code>brew install diego-llanes/tap/y2-sync</code><button type="button" class="copy" data-copy="brew install diego-llanes/tap/y2-sync" hidden>Copy</button></div>
+      <p class="buttons">
+        <a class="btn" href="#install">Get Y2 Sync</a>
+        <a class="btn ghost" href="https://github.com/Diego-Llanes/y2-sync">View on GitHub</a>
+      </p>
+    </div>
+    <div class="stage">
+      <img class="window" src="site/albums-1880.webp" srcset="site/albums-960.webp 960w, site/albums-1880.webp 1880w" sizes="(min-width: 1000px) 900px, 100vw" width="1880" height="1243" fetchpriority="high" alt="The Y2 Sync window showing every album on a Y2 as a grid of covers">
+      <div class="y2 mini" aria-hidden="true">
+        <div class="screen"><img src="site/cover-night.webp" alt="" width="240" height="240"><p><b>Night Buffer</b>Arcade Moth<i></i></p></div>
+        <div class="wheel"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div id="features">
+
+<section class="row browse">
+  <div class="wrap">
+    <div class="text">
+      <p class="eyebrow">Your library</p>
+      <h2>See what’s on&nbsp;it.</h2>
+      <p>Look through your Y2 by album, artist or song, or search it all. Fix a title or a year, or drag a picture onto an album to give it a cover.</p>
+      <fieldset class="tabs">
+        <legend class="hide">Choose a picture of the app</legend>
+        <label><input type="radio" name="view" id="v1" checked><span>Album</span></label>
+        <label><input type="radio" name="view" id="v2"><span>Artists</span></label>
+        <label><input type="radio" name="view" id="v3"><span>Songs</span></label>
+      </fieldset>
+    </div>
+    <div class="shot panes">
+      <img src="site/album-1600.webp" srcset="site/album-840.webp 840w, site/album-1600.webp 1600w" sizes="(min-width: 900px) 760px, 125vw" width="1600" height="1033" loading="lazy" alt="One album, with its cover and songs">
+      <img src="site/artists-1600.webp" srcset="site/artists-840.webp 840w, site/artists-1600.webp 1600w" sizes="(min-width: 900px) 760px, 125vw" width="1600" height="1033" loading="lazy" alt="A list of artists, with one artist’s albums beside it">
+      <img src="site/songs-1600.webp" srcset="site/songs-840.webp 840w, site/songs-1600.webp 1600w" sizes="(min-width: 900px) 760px, 125vw" width="1600" height="1033" loading="lazy" alt="Every song in one list, with artist, album and time">
+    </div>
+  </div>
+</section>
+
+<section class="row flip">
+  <div class="wrap">
+    <div class="text">
+      <p class="eyebrow">Adding music</p>
+      <h2>Drop in a folder. Tick&nbsp;albums.</h2>
+      <p>Y2 Sync knows what’s already on your player and skips it. If the cable comes loose, it reconnects and carries on with the same song.</p>
+    </div>
+    <div class="shot">
+      <img src="site/add-1600.webp" srcset="site/add-840.webp 840w, site/add-1600.webp 1600w" sizes="(min-width: 900px) 760px, 125vw" width="1600" height="1033" loading="lazy" alt="Five albums in a folder. Four are ticked and ready to add; the fifth is marked as already on the Y2">
+    </div>
+  </div>
+</section>
+
+<section class="row tidy">
+  <div class="wrap">
+    <div class="text">
+      <p class="eyebrow">Tidying up</p>
+      <h2>One artist, one&nbsp;entry.</h2>
+      <p>Messy tags can list the same artist several times. Y2 Sync finds them and suggests a fix. You pick which ones to use.</p>
+      <p class="try">Tick a fix and watch the list.</p>
+    </div>
+    <div class="demo">
+      <fieldset class="panel fixes">
+        <legend class="hide">Suggested fixes</legend>
+        <p class="bar" aria-hidden="true">Suggested Fixes</p>
+        <label><input type="checkbox" id="f1" checked><span class="tick"></span><span class="what"><small>Artist</small><del>Hollis Grey &amp; Ruth Calder</del><ins>Hollis Grey, Ruth Calder</ins></span></label>
+        <label><input type="checkbox" id="f2"><span class="tick"></span><span class="what"><small>Artist</small><del>Mara Lindqvist feat. Oswin Hale</del><ins>Mara Lindqvist, Oswin Hale</ins></span></label>
+        <label><input type="checkbox" id="f3"><span class="tick"></span><span class="what"><small>Artist</small><del>The Owl’s Club</del><ins>The Owl's Club</ins></span></label>
+      </fieldset>
+      <div class="y2">
+        <div class="screen">
+          <p class="head">Artists</p>
+          <ul aria-label="Artists on the player">
+            <li>Hollis Grey</li>
+            <li class="old o1">Hollis Grey &amp; Ruth Calder</li>
+            <li>Mara Lindqvist</li>
+            <li class="old o2">Mara Lindqvist feat. Oswin Hale</li>
+            <li class="new n2">Oswin Hale</li>
+            <li class="new n1">Ruth Calder</li>
+            <li>The Owl's Club</li>
+            <li class="old o3">The Owl’s Club</li>
+          </ul>
+        </div>
+        <div class="wheel" aria-hidden="true"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="row flip covers">
+  <div class="wrap">
+    <div class="text">
+      <p class="eyebrow">Covers and info</p>
+      <h2>Find the missing&nbsp;cover.</h2>
+      <p>Y2 Sync spots missing covers, years, titles and genres. When you ask, it looks them up online, and you choose what to use.</p>
+      <p class="try">Pick a cover.</p>
+    </div>
+    <div class="panel pick">
+      <div class="big">
+        <span class="none" aria-hidden="true"><svg viewBox="0 0 24 24" width="64" height="64" fill="currentColor"><path d="M9 4.5 20 2v13.2a3.3 3.3 0 1 1-2-3V6.6L11 8.2v9.3a3.3 3.3 0 1 1-2-3z"/></svg></span>
+        <img class="b1" src="site/cover-1.svg" alt="" width="400" height="400" loading="lazy">
+        <img class="b2" src="site/cover-2.svg" alt="" width="400" height="400" loading="lazy">
+        <img class="b3" src="site/cover-3.svg" alt="" width="400" height="400" loading="lazy">
+      </div>
+      <div class="info">
+        <h3>Long Division</h3>
+        <p>Sable Orchard</p>
+        <p class="year"><del>No year</del> <ins>2014</ins></p>
+        <fieldset>
+          <legend>Found online</legend>
+          <label><input type="radio" name="cover" id="c0"><span><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M9 4.5 20 2v13.2a3.3 3.3 0 1 1-2-3V6.6L11 8.2v9.3a3.3 3.3 0 1 1-2-3z"/></svg><b class="hide">No cover</b></span></label>
+          <label><input type="radio" name="cover" id="c1" checked><span><img src="site/cover-1.svg" alt="Cover with a cream circle" width="72" height="72" loading="lazy"></span></label>
+          <label><input type="radio" name="cover" id="c2"><span><img src="site/cover-2.svg" alt="Cover with wavy stripes" width="72" height="72" loading="lazy"></span></label>
+          <label><input type="radio" name="cover" id="c3"><span><img src="site/cover-3.svg" alt="Cover with cut paper shapes" width="72" height="72" loading="lazy"></span></label>
+        </fieldset>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+
+<section class="care">
+  <div class="wrap">
+    <h2>Looking after your music</h2>
+    <ul>
+      <li><h3>Adding never overwrites</h3><p>Songs already on your Y2 are skipped.</p></li>
+      <li><h3>Every change is checked</h3><p>The new copy is read back from the player before the old one goes.</p></li>
+      <li><h3>Deleting always asks</h3><p>Nothing goes until you say yes. After that, it’s gone for good.</p></li>
+      <li><h3>Online only when you ask</h3><p>A lookup sends artist and album names to MusicBrainz and the Cover Art Archive.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="install" id="install">
+  <div class="wrap">
+    <img src="images/icon.png" srcset="site/icon.webp 96w, images/icon.png 512w" sizes="112px" alt="" width="112" height="112" loading="lazy">
+    <h2>Get Y2 Sync</h2>
+    <div class="cmd"><code>brew install diego-llanes/tap/y2-sync</code><button type="button" class="copy" data-copy="brew install diego-llanes/tap/y2-sync" hidden>Copy</button></div>
+    <p>With <a href="https://brew.sh">Homebrew</a>. It builds on your Mac in a minute or two. Then type <code>y2-sync</code> to open it.</p>
+    <p class="needs">You need macOS 14 or later and a Y2 running <a href="https://github.com/SchulzCode/Y2Reborn">Reborn</a>.</p>
+    <p class="young">Y2 Sync is a young app, tested on one Y2. Keep a copy of songs you can’t replace.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Not affiliated with Innioasis, Y2Linux or Reborn. The music in the pictures is made up.</p>
+    <p><a href="https://github.com/Diego-Llanes/y2-sync">GitHub</a> <a href="https://schulzcode.github.io/Y2Reborn/">Reborn</a></p>
+  </div>
+</footer>
+<p class="hide" id="said" aria-live="polite"></p>
+<script src="site/site.js" defer></script>
+</body>
+</html>
