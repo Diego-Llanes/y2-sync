@@ -152,7 +152,7 @@ enum Lookup {
             switch (resp as? HTTPURLResponse)?.statusCode ?? 0 {
             case 200: try? d.write(to: file); return d
             case 404: return nil
-            case 429, 500...599 where attempt < 3: try await Task.sleep(for: .seconds(2 + 2 * Double(attempt)))
+            case 429 where attempt < 3, 500...599 where attempt < 3: try await Task.sleep(for: .seconds(2 + 2 * Double(attempt)))
             case let c: throw SyncError("\(u.host ?? "The database") did not answer (\(c)). Try again later.")
             }
         }

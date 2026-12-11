@@ -107,7 +107,7 @@ enum Link {
             switch rc {
             case Y2_LINK_LOST: break
             // The link hiccuped but answers again. Every call cleans up after itself, so a fresh try is safe.
-            case Y2_LOCAL_IO, Y2_UPLOAD_FAILED, Y2_VERIFY_FAILED where i < tries - 1: y2_close()
+            case Y2_LOCAL_IO, Y2_UPLOAD_FAILED, Y2_VERIFY_FAILED: if i < tries - 1 { y2_close() }
             default: return rc
             }
         }
