@@ -37,16 +37,19 @@ enum Shots {
     ]
 
     static func start(_ m: AppModel) {
-        guard Demo.on, let dir = arg("--shots") else { return }
+        guard let dir = arg("--shots") else { return }
         try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         if let l = arg("--look") { NSApp.appearance = NSAppearance(named: l == "dark" ? .darkAqua : .aqua) }
         let only = arg("--only").map { Set($0.split(separator: ",").map(String.init)) }
-        let list = scenes.filter { only?.contains($0.name) ?? true }
+        // With a real library, only pages to look at: never pop-ups, which could change things.
+        let safe: Set<String> = ["albums", "album", "artists", "songs", "fixes", "covers", "duplicates"]
+        let list = scenes.filter { (only?.contains($0.name) ?? true) && (Demo.on || safe.contains($0.name)) }
         let size = (arg("--size") ?? "1180x780").split(separator: "x").compactMap { Double($0) }
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1))
             guard let win = NSApp.windows.first(where: { $0.isVisible && $0.canBecomeMain }) else { print("no window"); exit(1) }
             if size.count == 2 { win.setFrame(NSRect(x: 80, y: 80, width: size[0], height: size[1]), display: true) }
+            for _ in 0..<600 where !Demo.on && m.library.isEmpty { try? await Task.sleep(for: .seconds(0.1)) }
             for s in list {
                 m.showSync = false; m.editing = nil; m.reviewing = nil; m.problem = nil; m.confirmSave = nil; m.confirmDelete = []
                 try? await Task.sleep(for: .seconds(0.7))

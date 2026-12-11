@@ -12,8 +12,8 @@ struct Y2SyncApp: App {
             .commands {
                 SidebarCommands()
                 CommandGroup(replacing: .newItem) {
-                    Button("Add Music from This Mac…") { model.choose() }.keyboardShortcut("o").disabled(!model.idle)
-                    Button("Refresh Library") { model.refresh() }.keyboardShortcut("r").disabled(!model.canRefresh)
+                    AddButton(model: model, title: "Add Music from This Mac…").labelStyle(.titleOnly).keyboardShortcut("o")
+                    RefreshButton(model: model, title: "Refresh Library").labelStyle(.titleOnly).keyboardShortcut("r")
                 }
                 CommandGroup(before: .sidebar) {
                     ForEach(Array(Page.library.enumerated()), id: \.element) { i, p in

@@ -1,53 +1,68 @@
+<p align="center">
+  <img src="docs/images/icon.png" alt="" width="128">
+</p>
+
 <h1 align="center">Y2 Sync</h1>
 
 <p align="center">
-  <b>Your Innioasis Y2's music, from your Mac.</b><br>
-  Add albums, fix messy tags and clear out duplicates, for a Y2 running
-  <a href="https://github.com/SchulzCode/Y2Reborn">Reborn</a>.
+  <b>Your music library, on your Innioasis Y2.</b><br>
+  A Mac app for a Y2 running <a href="https://github.com/SchulzCode/Y2Reborn">Reborn</a>.
 </p>
 
 <p align="center">
-  <img src="docs/images/library.png" alt="Every album on the Y2, shown as a grid of covers" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/albums-dark.png">
+    <img src="docs/images/albums-light.png" alt="Every album on the Y2, shown as a grid of covers" width="100%">
+  </picture>
 </p>
 
-Plug in the Y2 and everything on its SD card shows up. The first look takes about 20 seconds for 800 songs; after that,
-one or two, because only new songs are read.
+Plug in your Y2 and your music is there: browse it, add to it, and keep it tidy.
 
 ## What it does
 
+**Your library**
+- Browse by album, artist or song, and search it all.
+- Edit titles, artists, genres and years. Drag a picture onto an album to give it a cover.
+- Opens in a second or two, once it has read your music the first time.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/album-dark.png">
+    <img src="docs/images/album-light.png" alt="An album page with its cover and songs" width="100%">
+  </picture>
+  <br><em>An album</em>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/artists-dark.png">
+    <img src="docs/images/artists-light.png" alt="Artists in a list, with one artist's albums beside it" width="100%">
+  </picture>
+  <br><em>Artists</em>
+</p>
+
 **Adding music**
-- Drop in a folder, check the albums and covers, and press **Sync to Y2**.
-- Spots albums already on the player, even in a folder with another name, and sends only what's missing.
-- Shows the speed and the time left.
-
-**Looking after the player**
-- Browse it as albums or one long list of songs, and search it.
-- Edit titles, artists, albums, genres and years.
-- Find albums you have twice and delete the copy you don't want.
-- Drag a cover onto an album, from Finder or a web browser.
-
-**Fixing tags**
-- Suggests fixes for tags Reborn shows badly, on your Mac or straight on the player.
-- You see the old and new values, and tick the ones you want.
+- Drop in a folder, tick the albums you want, and press **Add to Y2**.
+- Knows what's already on the player, even in a folder with another name, and sends only what's missing.
 
 <p align="center">
-  <img src="docs/images/fixes.png" alt="Suggested fixes for an album, with old and new values side by side" width="100%">
-  <br><em>Suggested fixes: two artists sharing one name, and a name stuck to the album</em>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/add-dark.png">
+    <img src="docs/images/add-light.png" alt="Albums in a folder on the Mac, ticked and ready to add" width="100%">
+  </picture>
+  <br><em>Adding music</em>
 </p>
 
-<p align="center">
-  <img src="docs/images/album.png" alt="An album open beside the grid, with its cover and track list" width="100%">
-  <br><em>An album and its songs</em>
-</p>
+**Tidying up**
+- Suggests fixes for tags that Reborn shows badly. You pick which ones to use.
+- Finds missing covers, and albums you have twice.
 
 <p align="center">
-  <img src="docs/images/edit.png" alt="The Edit info window, with fields for the album and each song" width="100%">
-  <br><em>Editing an album on the player</em>
-</p>
-
-<p align="center">
-  <img src="docs/images/songs.png" alt="All songs on the player in a sortable list" width="100%">
-  <br><em>Every song on the player</em>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/fixes-dark.png">
+    <img src="docs/images/fixes-light.png" alt="Suggested fixes, with old and new values side by side" width="100%">
+  </picture>
+  <br><em>Suggested fixes</em>
 </p>
 
 ## Install
@@ -66,14 +81,15 @@ open "Y2 Sync.app"
 
 | To… | Do this |
 | --- | --- |
-| Add music | **Add music from this Mac…** → **Apply** any fixes you want → **Sync to Y2** |
-| Fix the player's tags | **Music on the Y2** → **Apply** → **Save applied fixes to Y2** |
-| Edit an album | Open it → **Edit info** → **Save** |
-| Remove a duplicate | **Music on the Y2** → **Duplicates** → open an album → **Delete…** beside the copy to lose |
+| Add music | Drop a folder on the window, or press **+**. Tick albums, then **Add to Y2** |
+| Edit an album | Open it → **Edit Info** → **Save** |
+| Add a cover | Drag a picture onto an album, open the album, then **Save…** |
+| Fix tags | **Suggested Fixes** → tick what you want → **Apply and Save…** |
+| Remove a duplicate | **Duplicates** → **Delete…** on the copy you don't want |
 
-When you're done, let Reborn scan its library again so it shows the changes.
+Afterward, let Reborn scan its library again so it shows the changes.
 
-## What it fixes
+### Tags it can fix
 
 | Problem | Before | After |
 | --- | --- | --- |
@@ -86,35 +102,38 @@ When you're done, let Reborn scan its library again so it shows the changes.
 
 It leaves real band names alone: `Simon & Garfunkel` stays whole.
 
-## Is it safe?
+## Looking after your music
 
-It's young, and tested on one Y2. **Keep a copy of any music you can't replace.**
+- **Adding never overwrites.** Songs already on the player are skipped.
+- **Every change is checked.** A new copy goes over first and is read back byte for byte. Only then does the old one go.
+- **Nothing is deleted without asking.** Once you say yes, though, it's gone for good.
+- **A loose cable is fine.** If the connection drops, it reconnects and carries on with the same song.
+- **Files on your Mac** change only when you save edits to them.
 
-- **Syncing only adds files.** Names already on the player are skipped.
-- **Saving fixes replaces files, carefully.** Each new copy goes over beside the old one and is read back byte for byte.
-  Only then is the old one deleted.
-- **Deleting is permanent.** The app asks first, but keeps no copy.
-- **If the USB link drops,** it reconnects and carries on with the same song.
-- **Mac files** change only when you save fixes to them. Backups are optional and off by default.
-
-Two things to know: the check that a fix left the audio alone needs `ffmpeg`, and is skipped without it. And the app
-force-quits `ptpcamerad`, the macOS camera helper that grabs the player; macOS starts it again by itself.
+> [!TIP]
+> This is a young app, tested on one Y2. As with any music player, keep a copy of songs you can't replace.
 
 ## Development
 
-Written in Swift and SwiftUI, with [libmtp](https://github.com/libmtp/libmtp) for USB and
-[TagLib](https://taglib.org) for tags. libmtp can crash when the link drops, so it runs in a helper process that the app
-restarts.
+Swift and SwiftUI, with [libmtp](https://github.com/libmtp/libmtp) for USB and [TagLib](https://taglib.org) for tags.
+libmtp can crash when the connection drops, so it runs in a helper that the app restarts.
 
 ```sh
-swift build -c release   # build
-tests/run.sh             # test the USB engine against a pretend player that keeps crashing
+./build-app.sh           # build the app
+tests/run.sh             # test the USB code against a pretend player that keeps crashing
+scripts/screenshots.sh   # remake the pictures on this page (no player needed)
+.build/release/Y2Sync --demo   # try the app with a made-up library
 ```
 
 | Path | What's there |
 | --- | --- |
+| `Sources/Y2Sync` | The app: library, tag rules, adding and saving |
+| `Sources/Y2Sync/Views` | The windows |
 | `Sources/Y2MTP` | Talking to the player: `y2mtp.c` uses libmtp, `y2proxy.c` runs it in the helper |
-| `Sources/Y2Sync` | The app: scanning, tag rules, syncing, saving and windows |
+| `scripts` | The icon and the pictures, both drawn by code |
 | `tests` | The pretend player and its tests |
 
-Not affiliated with Innioasis, Y2Linux or Reborn. Album covers in the pictures belong to their owners.
+Good to know: the app force-quits `ptpcamerad`, a macOS camera helper that grabs the player; macOS restarts it by
+itself. Checking that a fix left the audio alone needs `ffmpeg`, and is skipped without it.
+
+Not affiliated with Innioasis, Y2Linux or Reborn. The music in the pictures is made up.

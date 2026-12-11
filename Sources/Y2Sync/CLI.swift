@@ -102,6 +102,19 @@ enum Main {
             print("saved \(r.saved), failed \(r.failed), backups \(r.backupDir?.path ?? "-")")
             return
         }
+        if args.count >= 3, args[1] == "--test-edit" {
+            // Test mode: edit and save the first album in args[2] the way the window does. Use a throwaway folder.
+            let m = AppModel.shared
+            func wait() { RunLoop.main.run(until: Date().addingTimeInterval(0.3)); while !m.idle { RunLoop.main.run(until: Date().addingTimeInterval(0.1)) } }
+            m.open(URL(fileURLWithPath: args[2])); wait()
+            guard let a = m.incoming.first else { print("no albums"); return }
+            for t in a.tracks { t.edit(.album, "Edited Album"); t.edit(.artist, "One;Two") }
+            m.askSave([a]); print("asks first: \(m.confirmSave.map { "\($0.songs) songs, on Y2 \($0.onDevice)" } ?? "no")")
+            m.doSave(); wait()
+            print("status: \(m.status ?? "-"), problem: \(m.problem?.lines.joined(separator: "; ") ?? "none"), unsaved: \(a.unsaved)")
+            for t in a.tracks { print(t.fileName, TagIO.read(t.url)?.joined(.album) ?? "?", TagIO.read(t.url)?.joined(.artist) ?? "?") }
+            return
+        }
         if args.count >= 3, args[1] == "--test-artdrop" {
             // Test mode: feed fake drops of a file, image data and a web link.
             let file = URL(fileURLWithPath: args[2])

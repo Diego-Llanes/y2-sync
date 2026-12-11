@@ -22,10 +22,8 @@ struct ContentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button { model.refresh() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
-                        .help("Read the Y2 again").disabled(!model.canRefresh)
-                    Button { model.choose() } label: { Label("Add Music", systemImage: "plus") }
-                        .help("Add music from this Mac").disabled(!model.idle)
+                    RefreshButton(model: model).help("Read the Y2 again")
+                    AddButton(model: model).help("Add music from this Mac")
                 }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { bottomBar }
@@ -100,7 +98,9 @@ struct ContentView: View {
     }
 
     func start() {
-        if Demo.on { Demo.start(model); Shots.start(model); return }
+        if Demo.on { Demo.start(model) }
+        Shots.start(model)
+        if Demo.on { return }
         model.device.start()
         let a = CommandLine.arguments
         if let i = a.firstIndex(of: "--open"), i + 1 < a.count { model.open(URL(fileURLWithPath: a[i + 1])) }
@@ -129,6 +129,22 @@ struct ContentView: View {
         let place = list.count == 1 ? (list[0].remote?.path ?? "")
             : folders.prefix(3).joined(separator: "\n") + (folders.count > 3 ? "\nand \(folders.count - 3) more folders" : "")
         return place + "\n\nThis frees \(fmt(list.reduce(0) { $0 + Int64($1.remote?.size ?? 0) })). A folder left with no songs is removed too, with its cover and lyrics. This can't be undone."
+    }
+}
+
+// Toolbars and menus only notice changes to the model inside views of their own.
+struct RefreshButton: View {
+    let model: AppModel
+    var title = "Refresh"
+    var body: some View {
+        Button { model.refresh() } label: { Label(title, systemImage: "arrow.clockwise") }.disabled(!model.canRefresh)
+    }
+}
+struct AddButton: View {
+    let model: AppModel
+    var title = "Add Music"
+    var body: some View {
+        Button { model.choose() } label: { Label(title, systemImage: "plus") }.disabled(!model.idle)
     }
 }
 
