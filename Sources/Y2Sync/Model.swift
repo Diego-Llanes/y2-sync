@@ -58,6 +58,8 @@ final class AppModel {
     /// Albums opened on top of the page.
     var path: [Album.ID] = []
     var search = ""
+    /// The artist picked on the Artists page, in lower case.
+    var artist: String?
 
     // MARK: Pop-ups (all shown by ContentView)
     var editing: Album?

@@ -51,7 +51,7 @@ struct EditSheet: View {
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
         }
-        .frame(width: 560, height: 520)
+        .frame(width: 560, height: 480)
     }
 
     var albumTab: some View {

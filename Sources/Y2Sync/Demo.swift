@@ -154,9 +154,10 @@ enum Demo {
                     t.fixes.append(Fix(field: .genre, old: "Country, 2016, LP", new: "Country", reason: "Drop years and format words; split on commas"))
                 }
             }
-            if a.title == "Maré Alta" {
-                for t in a.tracks {
-                    t.fixes.append(Fix(field: .album, old: "Juno Ferreira - Maré Alta", new: "Maré Alta", reason: "The artist's name is stuck to the front of the album"))
+            if a.title == "Slow Weather" {
+                for t in a.tracks.prefix(3) {
+                    t.tags.values[.artist] = ["Mara Lindqvist feat. Oswin Hale"]
+                    t.fixes.append(Fix(field: .artist, old: "Mara Lindqvist feat. Oswin Hale", new: "Mara Lindqvist;Oswin Hale", reason: "Split co-artists so each gets their own entry"))
                 }
             }
         }
@@ -199,7 +200,7 @@ enum Demo {
                 artists = d.title == "Dust Road Hymns" ? ["\(d.artist) & \(g)"] : [d.artist, g]
             }
             if d.title == "Midnight Platform", i < 3 { artists = ["Wren Tanaka feat. Aki Mori"] }
-            t.values = [.title: [title], .artist: artists, .albumArtist: [d.artist], .album: [d.title == "Maré Alta" ? "Juno Ferreira - Maré Alta" : d.title],
+            t.values = [.title: [title], .artist: artists, .albumArtist: [d.artist], .album: [d.title],
                         .genre: [d.genre], .track: ["\(n)"], .date: ["\(d.year)"]]
             t.hasEmbeddedArt = d.art != nil
             let h = DemoArt.hash("\(d.artist)|\(d.title)|\(title)")

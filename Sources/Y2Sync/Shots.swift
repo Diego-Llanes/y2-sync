@@ -13,7 +13,7 @@ enum Shots {
         ("albums", { $0.go(.albums) }),
         ("album", { $0.go(.albums); if let a = $0.library.first(where: { $0.pendingCount == 0 }) { $0.open(a) } }),
         ("album-fixes", { $0.go(.albums); if let a = $0.library.first(where: { $0.pendingCount > 0 }) { $0.open(a) } }),
-        ("artists", { $0.go(.artists) }),
+        ("artists", { $0.go(.artists); $0.artist = "mara lindqvist" }),
         ("songs", { $0.go(.songs) }),
         ("add", { $0.go(.add) }),
         ("fixes", { $0.go(.fixes) }),
@@ -52,6 +52,13 @@ enum Shots {
                 try? await Task.sleep(for: .seconds(0.7))
                 s.set(m)
                 try? await Task.sleep(for: .seconds(1.8))
+                // Buttons and window dots go gray when another app is in front.
+                for _ in 0..<20 where !NSApp.isActive {
+                    NSApp.activate(ignoringOtherApps: true); NSRunningApplication.current.activate(options: [.activateAllWindows])
+                    win.makeKeyAndOrderFront(nil)
+                    try? await Task.sleep(for: .seconds(0.3))
+                }
+                if !NSApp.isActive { print("gray \(s.name): another app is in front") }
                 let ok = capture(win, to: URL(fileURLWithPath: dir).appendingPathComponent(s.name + ".png"))
                 print(ok ? "ok   \(s.name)" : "FAIL \(s.name)")
                 if !ok { exit(1) }

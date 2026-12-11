@@ -48,7 +48,7 @@ struct SyncSheet: View {
     var confirm: some View {
         let applied = chosen.reduce(0) { $0 + $1.appliedCount }, pending = chosen.reduce(0) { $0 + $1.pendingCount }
         return VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(spacing: 6) {
                 Text("Add \(count(chosen.count, "album")) to your Y2?").font(.title2.weight(.bold))
                 Text("\(count(songs, "song")), \(fmt(model.chosenBytes)). Music already on your Y2 is left alone.")
                     .foregroundStyle(.secondary)
@@ -58,7 +58,8 @@ struct SyncSheet: View {
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .multilineTextAlignment(.center)
+            .frame(maxWidth: .infinity)
             Toggle("Check each song after adding it", isOn: $verify)
             HStack {
                 Spacer()
@@ -76,7 +77,7 @@ struct SyncSheet: View {
         let detail = live ? model.job.detail : "\(s.sent) of \(songs)"
         let current = live ? model.job.current : ""
         return VStack(alignment: .leading, spacing: 12) {
-            Text("Adding to your Y2").font(.title2.weight(.bold))
+            Text("Adding to your Y2").font(.title2.weight(.bold)).frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 6) {
                 Text(current.isEmpty ? "Getting ready…" : current).font(.callout).foregroundStyle(.secondary)
                     .lineLimit(1).truncationMode(.middle)
@@ -96,7 +97,7 @@ struct SyncSheet: View {
     var done: some View {
         let failed = s.log.filter { $0.ok == false }
         return VStack(alignment: .leading, spacing: 12) {
-            Text(s.failed > 0 ? "Some songs weren't added" : "Added \(count(s.sent, "song")) to your Y2").font(.title2.weight(.bold))
+            Text(s.failed > 0 ? "Some songs weren't added" : "Added \(count(s.sent, "song")) to your Y2").font(.title2.weight(.bold)).frame(maxWidth: .infinity)
             if s.failed > 0 {
                 Text("\(count(s.sent, "song")) added, \(s.failed) not.").foregroundStyle(.secondary)
                 ScrollView {

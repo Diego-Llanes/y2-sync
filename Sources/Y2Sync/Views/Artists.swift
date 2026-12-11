@@ -3,7 +3,6 @@ import SwiftUI
 /// Artists on the left, the chosen artist's albums on the right.
 struct ArtistsPage: View {
     @Bindable var model: AppModel
-    @State private var picked: String?
 
     struct Entry: Identifiable {
         let id: String          // lowercased name
@@ -28,9 +27,9 @@ struct ArtistsPage: View {
         if artists.isEmpty, !model.search.isEmpty {
             ContentUnavailableView.search(text: model.search)
         } else {
-            let current = artists.first { $0.id == picked } ?? artists.first
+            let current = artists.first { $0.id == model.artist } ?? artists.first
             HStack(spacing: 0) {
-                List(artists, selection: Binding(get: { current?.id }, set: { picked = $0 })) { e in
+                List(artists, selection: Binding(get: { current?.id }, set: { model.artist = $0 })) { e in
                     HStack(spacing: 10) {
                         Text(String(e.name.prefix(1)).uppercased())
                             .font(.callout.weight(.medium)).foregroundStyle(.secondary)

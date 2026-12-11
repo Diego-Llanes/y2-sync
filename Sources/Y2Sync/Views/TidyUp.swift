@@ -193,7 +193,7 @@ struct FixSheet: View {
     @Bindable var model: AppModel
     var album: Album
     var body: some View {
-        FixesView(model: model, albums: [album], title: album.title, inSheet: true)
+        FixesView(model: model, albums: [album], title: "Suggested Fixes", inSheet: true)
             .frame(width: 640, height: 520)
     }
 }
