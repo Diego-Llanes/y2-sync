@@ -38,7 +38,7 @@ struct SyncSheet: View {
                 }
             }
         }
-        .frame(height: 100)
+        .frame(height: list.isEmpty ? 56 : 100)
         .accessibilityHidden(true)
     }
 
