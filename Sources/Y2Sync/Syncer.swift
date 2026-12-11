@@ -12,7 +12,8 @@ final class Syncer {
     var sent = 0
     var skipped = 0
     var failed = 0
-    var verify = true
+    /// Read every file back after sending it (a setting, on by default).
+    var verify: Bool { UserDefaults.standard.object(forKey: "verifySync") as? Bool ?? true }
     let job: Job
     init(job: Job = Job()) { self.job = job }
 
@@ -29,6 +30,7 @@ final class Syncer {
     }
 
     func run(albums: [Album], device: Device, done: @escaping () -> Void) {
+        guard !Demo.on else { return }
         reset(); running = true
         qSent = 0; qSkipped = 0; qFailed = 0
         let verify = self.verify

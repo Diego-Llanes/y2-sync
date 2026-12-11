@@ -21,6 +21,7 @@ final class Device {
     private var timer: Timer?
 
     func start() {
+        guard !Demo.on else { return }
         poll()
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.poll() }
     }
@@ -57,6 +58,7 @@ final class Device {
     }
 
     func connect() {
+        guard !Demo.on else { return }
         state = .connecting
         queue.async { [self] in
             var info = y2_info()
