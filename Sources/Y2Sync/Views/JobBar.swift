@@ -1,21 +1,26 @@
 import SwiftUI
 
+/// A floating bar with the progress of a long job.
 struct JobBar: View {
     let job: Job
     var canStop = true
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
                 Text(job.title).font(.callout.weight(.semibold))
                 Text(job.current).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Spacer()
-                Text(job.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                if canStop { Button("Stop") { job.cancel() }.controlSize(.small).disabled(job.cancelRequested) }
+                Spacer(minLength: 12)
+                Text(job.detail).font(.caption).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                if canStop {
+                    Button { job.cancel() } label: { Label("Stop", systemImage: "xmark.circle.fill") }
+                        .labelStyle(.iconOnly).buttonStyle(.borderless).foregroundStyle(.secondary)
+                        .disabled(job.cancelRequested).help("Stop after this song")
+                }
             }
-            ProgressView(value: job.fraction)
+            ProgressView(value: job.fraction).controlSize(.small)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.bar)
-        .overlay(alignment: .top) { Divider() }
+        .padding(.horizontal, 16).padding(.vertical, 12)
+        .frame(maxWidth: 720)
+        .floating()
     }
 }
