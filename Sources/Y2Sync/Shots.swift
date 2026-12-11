@@ -1,6 +1,6 @@
 import AppKit
 
-/// `--demo --shots <folder> [--look light|dark] [--only name,name] [--size 1180x780]`:
+/// `--demo --shots <folder> [--look light|dark] [--only name,name] [--size 1180x780] [--shadow] [--width 1600]`:
 /// the app takes pictures of its own window, then quits. See scripts/screenshots.sh.
 enum Shots {
     private static func arg(_ name: String) -> String? {
@@ -60,6 +60,30 @@ enum Shots {
         }
     }
 
+    /// `--shadow`: a soft drop shadow on a transparent margin. `--width N`: scaled down to at most N pixels wide.
+    private static func finish(_ im: CGImage) -> CGImage? {
+        var img = im
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue
+        if CommandLine.arguments.contains("--shadow") {
+            let m = Int(Double(im.width) * 0.045)
+            guard let c = CGContext(data: nil, width: im.width + 2 * m, height: im.height + 2 * m, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else { return nil }
+            c.setShadow(offset: CGSize(width: 0, height: -Double(m) * 0.3), blur: Double(m) * 0.55, color: CGColor(gray: 0, alpha: 0.38))
+            c.draw(im, in: CGRect(x: m, y: m, width: im.width, height: im.height))
+            guard let r = c.makeImage() else { return nil }
+            img = r
+        }
+        if let w = arg("--width").flatMap({ Int($0) }), img.width > w {
+            let h = img.height * w / img.width
+            guard let c = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info) else { return nil }
+            c.interpolationQuality = .high
+            c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            guard let r = c.makeImage() else { return nil }
+            img = r
+        }
+        return img
+    }
+
     private typealias ListImage = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
     /// Apps may picture their own windows without asking. The call is still there but hidden in new SDKs.
     private static func image(_ w: NSWindow) -> CGImage? {
@@ -82,7 +106,7 @@ enum Shots {
             }
             top = s.attachedSheet
         }
-        guard let out = ctx.makeImage(), let png = NSBitmapImageRep(cgImage: out).representation(using: .png, properties: [:]) else { return false }
+        guard let flat = ctx.makeImage(), let out = finish(flat), let png = NSBitmapImageRep(cgImage: out).representation(using: .png, properties: [:]) else { return false }
         return (try? png.write(to: url)) != nil
     }
 }
